@@ -27,10 +27,15 @@ const AUTH_BASE = 'https://identitytoolkit.googleapis.com/v1';
 const TOKEN_URL = 'https://securetoken.googleapis.com/v1/token';
 const FS_BASE = `https://firestore.googleapis.com/v1/projects/${CFG.projectId}/databases/(default)/documents`;
 
-const LIST_KEY = 'pv_mylist_v1';
-const PROGRESS_KEY = 'pv_progress_v1';
 const SESSION_KEY = 'pv_sync_session_v1';
-const REMOVED_KEY = 'pv_sync_removed_v1';
+/* Klucze awaryjne — gdy moduł profili (profiles.js) nie jest wczytany. */
+const LEGACY_REMOVED_KEY = 'pv_sync_removed_v1';
+const PROFILES_DIRTY_KEY = 'pv_profiles_dirty_v1';
+const PROFILE_STAMP_PREFIX = 'pv_profile_at_';
+
+function profileStore() {
+  return window.__PVProfiles && typeof window.__PVProfiles.key === 'function' ? window.__PVProfiles : null;
+}
 
 const PUSH_DEBOUNCE_MS = 1200;
 const PULL_INTERVAL_MS = 90_000;
@@ -63,6 +68,27 @@ const state = {
 
 /* ------------------------------------------------------------------ storage */
 
+function listKey() {
+  const store = profileStore();
+  return (store && store.key('mylist')) || 'pv_mylist_v1';
+}
+
+function progressKey() {
+  const store = profileStore();
+  return (store && store.key('progress')) || 'pv_progress_v1';
+}
+
+function removedKey() {
+  const store = profileStore();
+  return (store && store.key('removed')) || LEGACY_REMOVED_KEY;
+}
+
+function profileId() {
+  const store = profileStore();
+  return (store && store.activeId()) || 'main';
+}
+
+
 function readJSON(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -81,10 +107,10 @@ function writeJSON(key, value) {
 }
 
 function readLocalState() {
-  const removed = readJSON(REMOVED_KEY, null);
+  const removed = readJSON(removedKey(), null);
   return {
-    myList: readJSON(LIST_KEY, []),
-    progress: readJSON(PROGRESS_KEY, []),
+    myList: readJSON(listKey(), []),
+    progress: readJSON(progressKey(), []),
     removed: {
       myList: (removed && removed.myList) || {},
       progress: (removed && removed.progress) || {},
@@ -93,9 +119,9 @@ function readLocalState() {
 }
 
 function writeLocalState(next) {
-  writeJSON(LIST_KEY, next.myList);
-  writeJSON(PROGRESS_KEY, next.progress);
-  writeJSON(REMOVED_KEY, next.removed);
+  writeJSON(listKey(), next.myList);
+  writeJSON(progressKey(), next.progress);
+  writeJSON(removedKey(), next.removed);
   state.lastList = next.myList;
   state.lastProgress = next.progress;
 }
@@ -215,8 +241,17 @@ function sessionFromPayload(payload) {
 
 /* ---------------------------------------------------------------- firestore */
 
+function remoteDocId() {
+  const id = profileId();
+  return id === 'main' ? 'state' : `state_${id}`;
+}
+
 function remoteDocUrl(session) {
-  return `${FS_BASE}/users/${session.uid}/web/state`;
+  return `${FS_BASE}/users/${session.uid}/web/${remoteDocId()}`;
+}
+
+function profilesUrl(session) {
+  return `${FS_BASE}/users/${session.uid}/profiles`;
 }
 
 function fieldString(fields, name, fallback) {
@@ -281,6 +316,89 @@ async function pushRemote(session, next) {
   }
 }
 
+function profileStamp(id) {
+  const value = readJSON(PROFILE_STAMP_PREFIX + id, 0);
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+async function pushProfiles(session, list) {
+  const now = Date.now();
+  for (let index = 0; index < list.length; index += 1) {
+    const profile = list[index] || {};
+    const id = String(profile.id || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
+    if (!id) continue;
+    const body = {
+      fields: {
+        name: { stringValue: String(profile.name || '') },
+        accent: { stringValue: String(profile.accent || '') },
+        badgeText: { stringValue: String(profile.badgeText || '') },
+        isKids: { booleanValue: !!profile.isKids },
+        order: { integerValue: String(index) },
+        updatedAtMillis: { integerValue: String(now) },
+        client: { stringValue: 'web' },
+      },
+    };
+    const response = await fetch(`${profilesUrl(session)}/${id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${session.idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      if (response.status === 403) {
+        throw new Error('Brak uprawnień do profili — dodaj regułę users/{uid}/profiles w konsoli Firebase.');
+      }
+      throw new Error(`Firestore (profile): HTTP ${response.status}`);
+    }
+    writeJSON(PROFILE_STAMP_PREFIX + id, now);
+  }
+  writeJSON(PROFILES_DIRTY_KEY, false);
+}
+
+function fieldText(fields, name) {
+  const value = fields && fields[name];
+  return value && typeof value.stringValue === 'string' ? value.stringValue : '';
+}
+
+async function pullProfiles(session) {
+  const response = await fetch(profilesUrl(session), {
+    headers: { Authorization: `Bearer ${session.idToken}` },
+  });
+  if (!response.ok) return null;
+  const payload = await response.json().catch(() => ({}));
+  const documents = Array.isArray(payload.documents) ? payload.documents : [];
+  return documents.map((doc) => {
+    const fields = doc.fields || {};
+    const id = String(doc.name || '').split('/').pop();
+    const updatedAt = fields.updatedAtMillis && fields.updatedAtMillis.integerValue;
+    return {
+      id,
+      name: fieldText(fields, 'name'),
+      accent: fieldText(fields, 'accent'),
+      badgeText: fieldText(fields, 'badgeText'),
+      isKids: !!(fields.isKids && fields.isKids.booleanValue),
+      updatedAtMillis: Number(updatedAt) || 0,
+    };
+  });
+}
+
+async function syncProfiles(session) {
+  const store = profileStore();
+  if (!store) return false;
+  if (readJSON(PROFILES_DIRTY_KEY, false) === true) {
+    await pushProfiles(session, store.list());
+    return false;
+  }
+  const remote = await pullProfiles(session);
+  if (remote && remote.length && store.applyRemote(remote)) {
+    return true;
+  }
+  return false;
+}
+
 /* ------------------------------------------------------------------- sync IO */
 
 function setStatus(status, message) {
@@ -319,11 +437,16 @@ async function syncNow(options = {}) {
     const remote = await fetchRemote(session);
     const { state: merged } = mergeState(local, remote);
     await pushRemote(session, merged);
+    let profilesChanged = false;
+    try {
+      profilesChanged = await syncProfiles(session);
+    } catch {}
     state.lastSyncAt = Date.now();
     const reloaded = applyIfChanged(merged, local);
     if (!reloaded) {
       writeLocalState(merged);
       setStatus('synced', 'Zsynchronizowano');
+      if (profilesChanged) location.reload();
     }
   } catch (error) {
     const message = error && error.message ? error.message : 'Nie udało się zsynchronizować.';
@@ -348,24 +471,24 @@ function schedulePush() {
 
 function setRemoval(kind, removals) {
   if (!removals || !Object.keys(removals).length) return;
-  const removed = readJSON(REMOVED_KEY, { myList: {}, progress: {} });
+  const removed = readJSON(removedKey(), { myList: {}, progress: {} });
   removed.myList = removed.myList || {};
   removed.progress = removed.progress || {};
   Object.assign(removed[kind], removals);
-  writeJSON(REMOVED_KEY, removed);
+  writeJSON(removedKey(), removed);
 }
 
 /* ------------------------------------------------------------------ hooks */
 
 function onMyListChange(nextList) {
-  const previous = Array.isArray(state.lastList) ? state.lastList : readJSON(LIST_KEY, []);
+  const previous = Array.isArray(state.lastList) ? state.lastList : readJSON(listKey(), []);
   setRemoval('myList', detectRemovals(previous, nextList));
   state.lastList = Array.isArray(nextList) ? nextList : [];
   schedulePush();
 }
 
 function onProgressChange(nextProgress) {
-  const previous = Array.isArray(state.lastProgress) ? state.lastProgress : readJSON(PROGRESS_KEY, []);
+  const previous = Array.isArray(state.lastProgress) ? state.lastProgress : readJSON(progressKey(), []);
   setRemoval('progress', detectRemovals(previous, nextProgress));
   state.lastProgress = Array.isArray(nextProgress) ? nextProgress : [];
   schedulePush();
@@ -670,8 +793,8 @@ function escapeHtml(value) {
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
-  state.lastList = readJSON(LIST_KEY, []);
-  state.lastProgress = readJSON(PROGRESS_KEY, []);
+  state.lastList = readJSON(listKey(), []);
+  state.lastProgress = readJSON(progressKey(), []);
   state.session = loadSession();
 
   if (document.body) mountUI();
@@ -695,6 +818,22 @@ function boot() {
 window.PVSync = {
   onMyListChange,
   onProgressChange,
+  onProfilesChange(nextProfiles) {
+    writeJSON(PROFILES_DIRTY_KEY, true);
+    if (Array.isArray(nextProfiles)) {
+      const now = Date.now();
+      for (const profile of nextProfiles) {
+        if (profile && profile.id) writeJSON(PROFILE_STAMP_PREFIX + profile.id, now);
+      }
+    }
+    schedulePush();
+  },
+  signOut() {
+    saveSession(null);
+    state.status = 'signed-out';
+    state.message = 'Wylogowano — dane zostają na urządzeniu.';
+    render();
+  },
   syncNow,
   open: () => {
     if (!ui) mountUI();
@@ -702,6 +841,9 @@ window.PVSync = {
   },
   get status() {
     return { ...state, session: undefined };
+  },
+  get email() {
+    return state.session ? state.session.email || '' : '';
   },
 };
 

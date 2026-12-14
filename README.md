@@ -70,7 +70,7 @@ Strona ma opcjonalne konto e-mail/hasło, które kopiuje **Moją listę** i **po
 oglądania** między urządzeniami. Bez logowania wszystko działa jak dotąd —
 `localStorage` jest źródłem prawdy, chmura tylko lustrem.
 
-- Klient: `sync.js` (Auth + Firestore po REST, bez SDK i bez buildu),
+- Klient: `sync.js`, `profiles.js` (Auth + Firestore po REST, bez SDK i bez buildu),
   czysta logika scalania: `sync-core.js`.
 - Projekt Firebase: `purevideo-sync` (ten sam, którego używa aplikacja na PC/Android).
 - Dokument: `users/{uid}/web/state` z polami `myListJson`, `progressJson`,
@@ -104,14 +104,55 @@ Z CLI (w repo z `firebase.json`): `firebase deploy --only firestore:rules`.
 
 ### Diagnostyka
 
-Przyciski i status są w pływającym elemencie w prawym dolnym rogu
-(„Zaloguj / sync” → panel). Typowe błędy:
+Przyciski i status siedzą w nagłówku, po lewej stronie przycisku
+„Aplikacja Android / TV” („Zaloguj / sync” → panel, zębatka → ustawienia).
+Na wąskich ekranach przenoszą się do prawego górnego rogu. Typowe błędy:
 
 | Komunikat | Przyczyna |
 | --- | --- |
 | `Brak uprawnień do Firestore…` | brak reguły `users/{uid}/web` (punkt 3) |
 | `Firebase odrzucił klucz API…` | restrykcje klucza (Android/iOS) — dodaj aplikację Web |
 | `Logowanie e-mailem jest wyłączone…` | provider Email/Password wyłączony |
+
+## Profile i ustawienia
+
+Zębatka obok przycisku synchronizacji otwiera panel ustawień. Moduł `profiles.js`
+jest źródłem prawdy dla listy profili — bundle czyta z niego tablicę zamiast
+wbudowanej czwórki (`window.__PVProfiles.list()`).
+
+### Co można zmienić
+
+- **nazwę** (1–20 znaków), **kolor akcentu**, **odznakę** (2 znaki, domyślnie inicjały),
+- **flagę „profil dziecięcy”**,
+- **dodawać i usuwać profile** — maksymalnie 6, profili domyślnych
+  (`main`, `salon-tv`, `filmy`, `kids`) nie można usunąć,
+- **przełączać profil** (przycisk „Użyj” albo menu „Przełącz profil” w nagłówku),
+- **czyścić dane** aktywnego profilu i **wylogować** konto.
+
+Po zapisaniu zmian strona przeładowuje się, żeby React odczytał nową listę profili.
+
+### Klucze w `localStorage`
+
+| Klucz | Znaczenie |
+| --- | --- |
+| `pv_profiles_v2` | definicje profili (nazwa, akcent, odznaka, `isKids`) |
+| `pv_profile_v1` | ID aktywnego profilu (zapisuje też sama aplikacja) |
+| `pv_mylist_v2_<id>` | „Moja lista” danego profilu (≤ 60 pozycji) |
+| `pv_progress_v2_<id>` | postęp oglądania danego profilu (≤ 20 pozycji) |
+| `pv_removed_v2_<id>` | nagrobki usunięć tego profilu (90 dni) |
+| `pv_mylist_v1`, `pv_progress_v1` | stare, wspólne klucze — kopiowane raz do aktywnego profilu, potem nietknięte (kopia bezpieczeństwa) |
+
+### Synchronizacja profili
+
+| Ścieżka Firestore | Zawartość |
+| --- | --- |
+| `users/{uid}/profiles/{profileId}` | `name`, `accent`, `badgeText`, `isKids`, `order`, `updatedAtMillis` |
+| `users/{uid}/web/state` | lista i postęp profilu `main` (zgodność ze starszymi wersjami) |
+| `users/{uid}/web/state_<id>` | lista i postęp pozostałych profili |
+
+Reguły z sekcji wyżej już to pokrywają (`profiles/{profileId}` i `web/{docId}`
+dopasowują dowolne ID), więc w konsoli Firebase nie trzeba nic zmieniać.
+Konflikty rozstrzyga `updatedAtMillis` (last-write-wins) — zarówno dla danych, jak i dla definicji profili.
 
 ## Wersjonowanie plików (cache)
 

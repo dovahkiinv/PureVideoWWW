@@ -29,19 +29,25 @@ syncSource = syncSource.replace(
 const syncHash = hashOf(syncSource);
 write(syncFile, syncSource);
 
-// 2. assety z index.html
+// 2. profiles.js → własny hash w index.html
+const profilesFile = 'profiles.js';
+const profilesHash = hashOf(read(profilesFile));
+
+// 3. assety z index.html
 const bundleFile = 'assets/index-uRAdpUCe.js';
 const cssFile = 'assets/index-YHhoYSUO.css';
 const bundleHash = hashOf(read(bundleFile));
 const cssHash = hashOf(read(cssFile));
 
 let html = read('index.html');
+html = html.replace(/(\.\/profiles\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${profilesHash}$3`);
 html = html.replace(/(\.\/sync\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${syncHash}$3`);
 html = html.replace(/(\.\/assets\/index-uRAdpUCe\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${bundleHash}$3`);
 html = html.replace(/(\.\/assets\/index-YHhoYSUO\.css)(\?v=[^"']*)?(["'])/g, `$1?v=${cssHash}$3`);
 write('index.html', html);
 
 console.log('sync-core.js', coreHash);
+console.log('profiles.js ', profilesHash);
 console.log('sync.js     ', syncHash);
 console.log('bundle      ', bundleHash);
 console.log('css         ', cssHash);
