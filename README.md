@@ -52,10 +52,10 @@ pokazują sam gradient z tytułem — dane katalogu są przy tym poprawne.
 
 Aby to obejść, `MediaImage` próbuje kolejno kilku źródeł (pierwsze działające wygrywa):
 
-1. `image.tmdb.org` — bezpośrednio,
-2. `wsrv.nl` — darmowy proxy obrazków,
-3. `external-content.duckduckgo.com` — proxy DuckDuckGo,
-4. `cdn.statically.io` — proxy statically.io.
+1. `image.tmdb.org` — bezpośrednio (oryginalny rozmiar),
+2. `wsrv.nl` — darmowy proxy obrazków (w780),
+3. `www.themoviedb.org` — ten sam plik z domeny serwisu (w780),
+4. `external-content.duckduckgo.com` — proxy DuckDuckGo.
 
 Dopiero gdy wszystkie zawiodą, renderowany jest kafelek zastępczy.
 
@@ -112,6 +112,19 @@ Przyciski i status są w pływającym elemencie w prawym dolnym rogu
 | `Brak uprawnień do Firestore…` | brak reguły `users/{uid}/web` (punkt 3) |
 | `Firebase odrzucił klucz API…` | restrykcje klucza (Android/iOS) — dodaj aplikację Web |
 | `Logowanie e-mailem jest wyłączone…` | provider Email/Password wyłączony |
+
+## Wersjonowanie plików (cache)
+
+GitHub Pages cache'uje assety, a build ma stałe nazwy (`assets/index-uRAdpUCe.js`),
+więc bez zmiany URL-a przeglądarka potrafi pokazywać starą wersję po deployu.
+Po każdej zmianie w `assets/`, `sync.js` lub `sync-core.js` uruchom:
+
+```bash
+node tools/version-assets.mjs
+```
+
+Skrypt dopisuje `?v=<hash>` do `index.html` oraz do importu `sync-core.js` w `sync.js`,
+dzięki czemu nowa wersja jest pobierana natychmiast.
 
 ## Znane ograniczenia
 
