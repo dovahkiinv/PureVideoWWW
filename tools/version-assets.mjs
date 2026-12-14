@@ -41,7 +41,8 @@ const cssFile = 'assets/index-YHhoYSUO.css';
 const bundleHash = hashOf(read(bundleFile));
 const cssHash = hashOf(read(cssFile));
 
-// 3a. warianty zgodności (tools/build-legacy.mjs) — dla starszych WebView na TV
+// 3a. polifille + warianty zgodności (tools/build-legacy.mjs) — dla starszych WebView
+const polyfillsHash = hashOf(read('assets/polyfills.js'));
 const legacyAppFile = 'assets/legacy-app.js';
 const legacyBundleFile = 'assets/index-legacy.js';
 const legacyAppHash = hashOf(read(legacyAppFile));
@@ -53,6 +54,7 @@ html = html.replace(/(\.\/profiles\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${profilesHa
 html = html.replace(/(\.\/sync\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${syncHash}$3`);
 html = html.replace(/(\.\/assets\/index-uRAdpUCe\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${bundleHash}$3`);
 html = html.replace(/(\.\/assets\/index-YHhoYSUO\.css)(\?v=[^"']*)?(["'])/g, `$1?v=${cssHash}$3`);
+html = html.replace(/(\.\/assets\/polyfills\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${polyfillsHash}$3`);
 html = html.replace(/(\.\/assets\/legacy-app\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${legacyAppHash}$3`);
 html = html.replace(/(\.\/assets\/index-legacy\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${legacyBundleHash}$3`);
 write('index.html', html);
@@ -79,6 +81,7 @@ console.log('pwa.js      ', pwaHash);
 console.log('sw.js       ', swVersion, '(' + shell.length + ' plików powłoki)');
 console.log('sync.js     ', syncHash);
 console.log('bundle      ', bundleHash);
+console.log('polyfills   ', polyfillsHash);
 console.log('legacy-app  ', legacyAppHash);
 console.log('legacy-bundl', legacyBundleHash);
 console.log('css         ', cssHash);
