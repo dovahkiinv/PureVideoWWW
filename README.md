@@ -199,6 +199,46 @@ await __PVPWA.clearCaches();   // wyczyść cache (pv-*)
 3. Odśwież — powinien wstać katalog z cache, a wejście w nieodwiedzony tytuł
    pokaże `offline.html` lub pusty odtwarzacz.
 
+## Tryb TV i aplikacja na Android TV
+
+Interfejs telewizyjny to **ta sama strona w innym układzie** — nie osobna aplikacja.
+Podgląd projektu (działa w przeglądarce, nawigacja strzałkami jak pilotem):
+
+```bash
+node tools/build-tv-preview.mjs     # generuje tv-preview.html z static-catalog.json
+python3 -m http.server 8080         # http://localhost:8080/tv-preview.html
+```
+
+`tv-preview.html` jest samodzielny (dane katalogu wbudowane), więc otwiera się też z `file://`.
+
+### Różnice wobec wersji desktop
+
+| Element | WWW | Android TV |
+| --- | --- | --- |
+| Nawigacja | górny pasek | lewa szyna ikon |
+| Sterowanie | mysz / hover | fokus + pierścień, strzałki pilota |
+| Karty | powiększenie na hover | fokus + auto-przewijanie rzędu |
+| Hero | pełna wysokość | ok. 42% wysokości, żeby zmieściły się rzędy |
+| Jednostki | `px` / `vw` | skalowanie od wysokości (`vh`), 1920×1080 lub 4K |
+| Podpowiedzi | brak | pasek ◀ ▶ ▲ ▼ / OK / WSTECZ |
+
+### Banner dla launchera TV
+
+Android TV wymaga w manifeście `android:banner` w rozmiarze **320×180**:
+
+```bash
+pip install pillow
+python3 tools/generate-tv-banner.py   # icons/tv-banner-320x180.png + 640x360
+```
+
+### Docelowa aplikacja (APK)
+
+APK to wrapper (Capacitor/WebView) ładujący tę stronę, z manifestem zawierającym
+`LEANBACK_LAUNCHER`, banner i `uses-feature android.software.leanback` (wartość `false`,
+żeby ten sam plik działał też na telefonie). Odtwarzanie idzie przez `hls.js` (MSE),
+które obsługuje WebView Androida. Build musi się odbywać poza tą maszyną
+(brak JDK/Android SDK) — np. w GitHub Actions.
+
 ## Wersjonowanie plików (cache)
 
 GitHub Pages cache'uje assety, a build ma stałe nazwy (`assets/index-uRAdpUCe.js`),
