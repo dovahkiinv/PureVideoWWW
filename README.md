@@ -52,10 +52,10 @@ pokazują sam gradient z tytułem — dane katalogu są przy tym poprawne.
 
 Aby to obejść, `MediaImage` próbuje kolejno kilku źródeł (pierwsze działające wygrywa):
 
-1. `image.tmdb.org` — bezpośrednio,
-2. `wsrv.nl` — darmowy proxy obrazków,
-3. `external-content.duckduckgo.com` — proxy DuckDuckGo,
-4. `cdn.statically.io` — proxy statically.io.
+1. `image.tmdb.org` — bezpośrednio (oryginalny rozmiar),
+2. `wsrv.nl` — darmowy proxy obrazków (w780),
+3. `www.themoviedb.org` — ten sam plik z domeny serwisu (w780),
+4. `external-content.duckduckgo.com` — proxy DuckDuckGo.
 
 Dopiero gdy wszystkie zawiodą, renderowany jest kafelek zastępczy.
 

@@ -46,12 +46,13 @@
   const PATH = 't/p/w500/6DfNtptjkIrevq4mDAB0XDXT0NO.jpg';
   const ORIGINAL = 'https://image.tmdb.org/' + PATH;
 
+  const W780 = PATH.replace(/^t\/p\/(original|w\d+)\//, 't/p/w780/');
+
   const CANDIDATES = [
     { name: 'Bezpośrednio (TMDB)', url: ORIGINAL },
-    { name: 'wsrv.nl', url: 'https://wsrv.nl/?url=' + encodeURIComponent('image.tmdb.org/' + PATH) + '&w=500&output=jpg' },
+    { name: 'wsrv.nl', url: 'https://wsrv.nl/?url=' + encodeURIComponent('image.tmdb.org/' + W780) + '&w=780&output=jpg' },
+    { name: 'themoviedb.org (w780)', url: 'https://www.themoviedb.org/' + W780 },
     { name: 'DuckDuckGo proxy', url: 'https://external-content.duckduckgo.com/iu/?u=' + encodeURIComponent(ORIGINAL) + '&f=1&nofb=1' },
-    { name: 'statically.io', url: 'https://cdn.statically.io/img/image.tmdb.org/' + PATH },
-    { name: 'themoviedb.org', url: 'https://www.themoviedb.org/' + PATH },
     { name: 'Kontrola: GitHub avatar', url: 'https://avatars.githubusercontent.com/u/1?s=96' }
   ];
 
