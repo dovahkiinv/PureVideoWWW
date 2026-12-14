@@ -252,9 +252,14 @@ Rozwiązanie: **dwa warianty** ładowane przez inline loader w `index.html` (ES5
 | przeglądarka przechodzi test składni (`.?.`, `??`, `??=`, `||=`, `&&=`, klasy, opcjonalny `catch`, `Promise.allSettled`, `replaceAll`) | `assets/polyfills.js` → `pwa.js`, `profiles.js`, `sync.js`, `assets/index-uRAdpUCe.js` (moduły) |
 | starszy WebView | `assets/polyfills.js` → `assets/legacy-app.js` → `assets/index-legacy.js` (klasyczne skrypty, ES2015) |
 
-`assets/polyfills.js` (ES5) uzupełnia brakujące API: `String.prototype.replaceAll/at`,
-`Array.prototype.at/findLast/findLastIndex`, `Object.fromEntries/hasOwn`,
-`Promise.allSettled/any`, `queueMicrotask`, `globalThis`, `structuredClone`, `AbortController`.
+`assets/polyfills.js` (ES5) uzupełnia brakujące API: `String.prototype.replaceAll/at/padStart/padEnd/trimStart/trimEnd`,
+`Array.prototype.at/findLast/findLastIndex/includes/flat/flatMap`, `Object.fromEntries/hasOwn/entries/values`,
+`Promise.allSettled/any/finally`, `queueMicrotask`, `globalThis`, `structuredClone`, `AbortController`/`AbortSignal`,
+`ResizeObserver`, `IntersectionObserver`, `Element.prototype.scrollTo` z obiektem opcji.
+
+Próg docelowy to **Chromium 58+** — czyli WebView z Android TV 8.0 (np. Sony BRAVIA XG80/XG81/XG83,
+KD-65XG8096), gdzie systemowy WebView bywa starszy niż 85 i moduły ES2020 nie mają prawa się sparsować.
+Test: `node tools/tests/polyfills.test.mjs` (20 asercji na „starym silniku”).
 
 Detekcja sprawdza **każdą** używaną konstrukcję, bo Chrome 80–84 zna `?.` i `??`,
 ale nie `??=`/`||=`/`&&=` — sam test optional chainingu dawał fałszywe „nowoczesna”

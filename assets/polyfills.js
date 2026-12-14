@@ -7,7 +7,12 @@
  * Pokrywa API używane przez bundle i nasze moduły:
  *   Promise.allSettled / Promise.any, String.prototype.replaceAll / at,
  *   Array.prototype.at / findLast / findLastIndex, Object.fromEntries / hasOwn,
- *   queueMicrotask, globalThis, structuredClone.
+ *   queueMicrotask, globalThis, structuredClone,
+ *   Promise.prototype.finally, String.padStart/padEnd/trimStart/trimEnd,
+ *   Array.prototype.includes/flat/flatMap, Object.entries/values,
+ *   ResizeObserver, IntersectionObserver, AbortSignal, Element.scrollTo.
+ *
+ * Próg docelowy: WebView Chromium 58+ (Android TV 8.0, np. Sony Bravia XG80).
  */
 (function () {
   'use strict';
@@ -155,5 +160,232 @@
       this.signal = { aborted: false, addEventListener: function () {}, removeEventListener: function () {} };
       this.abort = function () { this.signal.aborted = true; };
     };
+  }
+  /* ------------------------------------------------------------------ *
+   * Chromium 58+ — API, których brakuje w WebView z Android TV 8.0
+   * ------------------------------------------------------------------ */
+
+  /* Promise.prototype.finally (Chrome 63) */
+  if (typeof Promise !== 'undefined' && typeof Promise.prototype.finally !== 'function') {
+    Promise.prototype.finally = function (callback) {
+      var promise = this.constructor || Promise;
+      return this.then(function (value) {
+        return promise.resolve(callback()).then(function () { return value; });
+      }, function (reason) {
+        return promise.resolve(callback()).then(function () { throw reason; });
+      });
+    };
+  }
+
+  /* String.prototype.padStart / padEnd (Chrome 57) */
+  if (typeof String.prototype.padStart !== 'function') {
+    String.prototype.padStart = function (length, fill) {
+      var text = String(this);
+      var pad = fill === undefined ? ' ' : String(fill);
+      if (text.length >= length || pad === '') return text;
+      var missing = length - text.length;
+      var repeated = '';
+      while (repeated.length < missing) repeated += pad;
+      return repeated.slice(0, missing) + text;
+    };
+  }
+  if (typeof String.prototype.padEnd !== 'function') {
+    String.prototype.padEnd = function (length, fill) {
+      var text = String(this);
+      var pad = fill === undefined ? ' ' : String(fill);
+      if (text.length >= length || pad === '') return text;
+      var missing = length - text.length;
+      var repeated = '';
+      while (repeated.length < missing) repeated += pad;
+      return text + repeated.slice(0, missing);
+    };
+  }
+  if (typeof String.prototype.trimStart !== 'function') {
+    String.prototype.trimStart = function () { return String(this).replace(/^\s+/, ''); };
+  }
+  if (typeof String.prototype.trimEnd !== 'function') {
+    String.prototype.trimEnd = function () { return String(this).replace(/\s+$/, ''); };
+  }
+
+  /* Array.prototype.includes / flat / flatMap (Chrome 47 / 69 / 69) */
+  if (typeof Array.prototype.includes !== 'function') {
+    Array.prototype.includes = function (value, from) {
+      var start = from === undefined ? 0 : Number(from);
+      if (start < 0) start = Math.max(this.length + start, 0);
+      for (var i = start; i < this.length; i += 1) {
+        if (this[i] === value || (value !== value && this[i] !== this[i])) return true;
+      }
+      return false;
+    };
+  }
+  if (typeof Array.prototype.flat !== 'function') {
+    var flatten = function (list, depth) {
+      var output = [];
+      for (var i = 0; i < list.length; i += 1) {
+        if (Object.prototype.hasOwnProperty.call(list, i)) {
+          var item = list[i];
+          if (Array.isArray(item) && depth > 0) {
+            output = output.concat(flatten(item, depth - 1));
+          } else {
+            output.push(item);
+          }
+        }
+      }
+      return output;
+    };
+    Array.prototype.flat = function (depth) {
+      return flatten(this, depth === undefined ? 1 : Number(depth));
+    };
+    Array.prototype.flatMap = function (mapper, thisArg) {
+      return flatten(Array.prototype.map.call(this, mapper, thisArg), 1);
+    };
+  }
+
+  /* Object.entries / Object.values (Chrome 54) */
+  if (typeof Object.entries !== 'function') {
+    Object.entries = function (object) {
+      var keys = Object.keys(Object(object));
+      var result = [];
+      for (var i = 0; i < keys.length; i += 1) result.push([keys[i], object[keys[i]]]);
+      return result;
+    };
+  }
+  if (typeof Object.values !== 'function') {
+    Object.values = function (object) {
+      var keys = Object.keys(Object(object));
+      var result = [];
+      for (var i = 0; i < keys.length; i += 1) result.push(object[keys[i]]);
+      return result;
+    };
+  }
+
+  /* Element.prototype.scrollTo z obiektem opcji (Chrome 61) */
+  if (typeof Element !== 'undefined' && Element.prototype) {
+    var nativeScrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (left, top) {
+      if (left && typeof left === 'object') {
+        var options = left;
+        if (nativeScrollTo) return nativeScrollTo.call(this, options.left || 0, options.top || 0);
+        this.scrollLeft = options.left || 0;
+        this.scrollTop = options.top || 0;
+        return undefined;
+      }
+      if (nativeScrollTo) return nativeScrollTo.call(this, left, top);
+      this.scrollLeft = left || 0;
+      this.scrollTop = top || 0;
+      return undefined;
+    };
+    var nativeWindowScrollTo = window.scrollTo;
+    if (typeof nativeWindowScrollTo === 'function') {
+      window.scrollTo = function (x, y) {
+        if (x && typeof x === 'object') return nativeWindowScrollTo.call(window, x.left || 0, x.top || 0);
+        return nativeWindowScrollTo.call(window, x, y);
+      };
+    }
+  }
+
+  /* ResizeObserver (Chrome 64) — przybliżenie na bazie zdarzenia resize */
+  if (typeof window.ResizeObserver === 'undefined') {
+    var observers = [];
+    var notify = function () {
+      for (var i = 0; i < observers.length; i += 1) {
+        var entry = observers[i];
+        if (!entry.target || !entry.target.getBoundingClientRect) continue;
+        var rect = entry.target.getBoundingClientRect();
+        try {
+          entry.callback([{ target: entry.target, contentRect: rect }], entry.instance);
+        } catch (error) {
+          setTimeout(function () { throw error; }, 0);
+        }
+      }
+    };
+    var ResizeObserverShim = function (callback) {
+      this.callback = callback;
+      this.entries = [];
+      var self = this;
+      observers.push({ instance: self, callback: callback, target: null });
+      this._slot = observers[observers.length - 1];
+    };
+    ResizeObserverShim.prototype.observe = function (target) {
+      this._slot.target = target;
+      notify();
+    };
+    ResizeObserverShim.prototype.unobserve = function () {
+      this._slot.target = null;
+    };
+    ResizeObserverShim.prototype.disconnect = function () {
+      this._slot.target = null;
+    };
+    window.ResizeObserver = ResizeObserverShim;
+    window.addEventListener('resize', notify);
+  }
+
+  /* IntersectionObserver (Chrome 51) — natychmiast „widoczne” */
+  if (typeof window.IntersectionObserver === 'undefined') {
+    window.IntersectionObserver = function (callback) {
+      this.callback = callback;
+    };
+    window.IntersectionObserver.prototype.observe = function (target) {
+      try {
+        this.callback([{
+          target: target,
+          isIntersecting: true,
+          intersectionRatio: 1,
+          boundingClientRect: target.getBoundingClientRect ? target.getBoundingClientRect() : {}
+        }], this);
+      } catch (error) {
+        setTimeout(function () { throw error; }, 0);
+      }
+    };
+    window.IntersectionObserver.prototype.unobserve = function () {};
+    window.IntersectionObserver.prototype.disconnect = function () {};
+    window.IntersectionObserver.prototype.takeRecords = function () { return []; };
+  }
+
+  /* AbortSignal (Chrome 66) — potrzebne, bo hls.js robi `instanceof AbortSignal` */
+  if (typeof window.AbortSignal === 'undefined') {
+    var AbortSignalShim = function () {
+      this.aborted = false;
+      this.reason = undefined;
+      this.onabort = null;
+      this._listeners = [];
+    };
+    AbortSignalShim.prototype.addEventListener = function (type, listener) {
+      if (type === 'abort') this._listeners.push(listener);
+    };
+    AbortSignalShim.prototype.removeEventListener = function (type, listener) {
+      if (type !== 'abort') return;
+      this._listeners = this._listeners.filter(function (item) { return item !== listener; });
+    };
+    AbortSignalShim.prototype.dispatchEvent = function () { return true; };
+    AbortSignalShim.abort = function () {
+      var signal = new AbortSignalShim();
+      signal.aborted = true;
+      return signal;
+    };
+    AbortSignalShim.timeout = function (ms) {
+      var signal = new AbortSignalShim();
+      setTimeout(function () {
+        signal.aborted = true;
+        signal.reason = new Error('AbortError');
+        for (var i = 0; i < signal._listeners.length; i += 1) {
+          try { signal._listeners[i].call(signal, { type: 'abort', target: signal }); } catch (error) {}
+        }
+        if (typeof signal.onabort === 'function') signal.onabort({ type: 'abort', target: signal });
+      }, ms);
+      return signal;
+    };
+    window.AbortSignal = AbortSignalShim;
+
+    if (typeof window.AbortController !== 'undefined') {
+      var NativeAbortController = window.AbortController;
+      window.AbortController = function () {
+        var controller = new NativeAbortController();
+        if (!(controller.signal instanceof AbortSignalShim)) {
+          controller.signal = new AbortSignalShim();
+        }
+        return controller;
+      };
+    }
   }
 })();
