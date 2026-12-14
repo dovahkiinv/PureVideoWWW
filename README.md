@@ -6,6 +6,8 @@ w stylu Netflixa, z odtwarzaczem HLS. Cała treść jest serwowana z plików, be
 ```
 index.html            – wejście aplikacji (SPA)
 assets/               – zbudowany JS + CSS
+sync.js / sync-core.js – konta i synchronizacja (Firebase REST)
+img-check.html        – diagnostyka źródeł obrazków
 static-catalog.json   – katalog (zakładki home / movies / series / anime + wyszukiwanie)
 streams/ID.json       – szczegóły tytułu: obsada, źródła wideo, sezony, odcinki
 favicon.svg
@@ -61,6 +63,55 @@ Dopiero gdy wszystkie zawiodą, renderowany jest kafelek zastępczy.
 (`https://dovahkiinv.github.io/PureVideoWWW/img-check.html`) — ładuje ten sam plakat
 z każdego źródła i pokazuje, które są osiągalne z Twojej sieci (plus kontrolne zdjęcie
 z GitHuba, żeby odróżnić blokadę TMDB od braku internetu).
+
+## Konta i synchronizacja (Firebase)
+
+Strona ma opcjonalne konto e-mail/hasło, które kopiuje **Moją listę** i **postęp
+oglądania** między urządzeniami. Bez logowania wszystko działa jak dotąd —
+`localStorage` jest źródłem prawdy, chmura tylko lustrem.
+
+- Klient: `sync.js` (Auth + Firestore po REST, bez SDK i bez buildu),
+  czysta logika scalania: `sync-core.js`.
+- Projekt Firebase: `purevideo-sync` (ten sam, którego używa aplikacja na PC/Android).
+- Dokument: `users/{uid}/web/state` z polami `myListJson`, `progressJson`,
+  `removedJson`, `updatedAtMillis`.
+- Konfiguracja w `sync.js` (`DEFAULT_CONFIG`) jest publiczna; można ją nadpisać
+  przez `window.__PV_FIREBASE__` przed wczytaniem skryptu.
+
+### Co trzeba włączyć w konsoli Firebase
+
+1. **Authentication → Sign-in method** → „E-mail/hasło” = *Enabled*.
+2. **Authentication → Settings → Authorized domains** → dodaj `dovahkiinv.github.io`.
+3. **Firestore → Rules** → dodaj i opublikuj:
+
+```
+match /users/{uid}/web/{docId} {
+  allow read, write: if request.auth != null && request.auth.uid == uid;
+}
+```
+
+Z CLI (w repo z `firebase.json`): `firebase deploy --only firestore:rules`.
+
+### Scalanie i konflikty
+
+- Wygrywa nowszy wpis (`syncAt` dla listy, `updatedAt` dla postępu).
+- Usunięcia lecą jako **tombstone'y** (`removedJson`), więc skasowanie na telefonie
+  nie wróci przy następnym scaleniu; tombstone'y wygasają po 90 dniach.
+- Ponowne dodanie tytułu z nowszym `syncAt` przywraca go mimo tombstone'a.
+- Push jest debounce'owany (~1,2 s), pull przy starcie, powrocie do karty i co 90 s.
+- Jeśli pobranie z chmury zmieni dane, strona odświeża się raz (chyba że akurat
+  leci wideo) — to najprostszy sposób, by React zobaczył nową listę.
+
+### Diagnostyka
+
+Przyciski i status są w pływającym elemencie w prawym dolnym rogu
+(„Zaloguj / sync” → panel). Typowe błędy:
+
+| Komunikat | Przyczyna |
+| --- | --- |
+| `Brak uprawnień do Firestore…` | brak reguły `users/{uid}/web` (punkt 3) |
+| `Firebase odrzucił klucz API…` | restrykcje klucza (Android/iOS) — dodaj aplikację Web |
+| `Logowanie e-mailem jest wyłączone…` | provider Email/Password wyłączony |
 
 ## Znane ograniczenia
 
