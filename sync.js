@@ -415,6 +415,36 @@ const ICON_CLOUD = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" 
 
 let ui = null;
 
+/** Znajduje przycisk "Aplikacja Android / TV" w nagłówku. */
+function findHeaderAnchor() {
+  const nodes = document.querySelectorAll('button, a');
+  for (const node of nodes) {
+    const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+    if (/aplikacja/i.test(text) && /android/i.test(text)) return node;
+  }
+  return null;
+}
+
+/** Ustawia przycisk tuż po lewej stronie "Aplikacja Android / TV", a gdy go nie ma — w prawy górny róg. */
+function placeFab() {
+  if (!ui) return;
+  const fab = ui.fab;
+  const anchorNode = findHeaderAnchor();
+  const rect = anchorNode ? anchorNode.getBoundingClientRect() : null;
+  const fabWidth = fab.offsetWidth || 132;
+  const fabHeight = fab.offsetHeight || 34;
+  if (rect && rect.width > 0 && rect.left - fabWidth - 12 > 8) {
+    fab.style.left = Math.round(rect.left - fabWidth - 12) + 'px';
+    fab.style.top = Math.round(rect.top + (rect.height - fabHeight) / 2) + 'px';
+    fab.style.right = 'auto';
+  } else {
+    fab.style.left = 'auto';
+    fab.style.right = '20px';
+    fab.style.top = '72px';
+  }
+}
+
+
 function mountUI() {
   const style = document.createElement('style');
   style.textContent = STYLE;
@@ -435,6 +465,21 @@ function mountUI() {
   document.body.appendChild(fab);
   document.body.appendChild(panel);
   ui = { fab, panel };
+  placeFab();
+  let scheduled = 0;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = requestAnimationFrame(() => {
+      scheduled = 0;
+      placeFab();
+    });
+  };
+  window.addEventListener('resize', schedule);
+  window.addEventListener('scroll', schedule, { passive: true });
+  // nagłówek Reacta przerysowuje się przy scrollu — pilnujemy, żeby nie zgubić pozycji
+  try {
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  } catch {}
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && panel.classList.contains('open')) closePanel();
   });
