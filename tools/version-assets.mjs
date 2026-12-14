@@ -29,9 +29,11 @@ syncSource = syncSource.replace(
 const syncHash = hashOf(syncSource);
 write(syncFile, syncSource);
 
-// 2. profiles.js → własny hash w index.html
+// 2. profiles.js i pwa.js → własne hashe w index.html
 const profilesFile = 'profiles.js';
 const profilesHash = hashOf(read(profilesFile));
+const pwaFile = 'pwa.js';
+const pwaHash = hashOf(read(pwaFile));
 
 // 3. assety z index.html
 const bundleFile = 'assets/index-uRAdpUCe.js';
@@ -40,14 +42,33 @@ const bundleHash = hashOf(read(bundleFile));
 const cssHash = hashOf(read(cssFile));
 
 let html = read('index.html');
+html = html.replace(/(\.\/pwa\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${pwaHash}$3`);
 html = html.replace(/(\.\/profiles\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${profilesHash}$3`);
 html = html.replace(/(\.\/sync\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${syncHash}$3`);
 html = html.replace(/(\.\/assets\/index-uRAdpUCe\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${bundleHash}$3`);
 html = html.replace(/(\.\/assets\/index-YHhoYSUO\.css)(\?v=[^"']*)?(["'])/g, `$1?v=${cssHash}$3`);
 write('index.html', html);
 
+// 4. sw.js → lista plików powłoki (z aktualnymi ?v=) i wersja cache
+const assetRefs = [...html.matchAll(/(?:\.\/)((?:assets\/)?[\w.-]+\.(?:js|css))(\?v=[a-f0-9]+)?/g)]
+  .map((match) => './' + match[1] + (match[2] || ''));
+const shell = [
+  './', './index.html', './offline.html', './manifest.webmanifest', './favicon.svg',
+  './static-catalog.json',
+  './icons/icon-32.png', './icons/icon-192.png', './icons/icon-512.png',
+  './icons/icon-maskable-512.png', './icons/apple-touch-icon-180.png',
+  ...new Set(assetRefs),
+];
+const swVersion = hashOf(shell.join('|') + coreHash + profilesHash + pwaHash + syncHash);
+let sw = read('sw.js');
+sw = sw.replace(/const VERSION = '[^']*';/, `const VERSION = '${swVersion}';`);
+sw = sw.replace(/const SHELL = .*?;/, 'const SHELL = ' + JSON.stringify(shell) + ';');
+write('sw.js', sw);
+
 console.log('sync-core.js', coreHash);
 console.log('profiles.js ', profilesHash);
+console.log('pwa.js      ', pwaHash);
+console.log('sw.js       ', swVersion, '(' + shell.length + ' plików powłoki)');
 console.log('sync.js     ', syncHash);
 console.log('bundle      ', bundleHash);
 console.log('css         ', cssHash);

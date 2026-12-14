@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PureVideo — brak połączenia</title>
+  <meta name="theme-color" content="#121212" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 0%, #1c1c1c 0%, #121212 55%, #0b0b0b 100%);
+      color: #f7f7f7; font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; padding: 24px;
+    }
+    .card { max-width: 460px; text-align: center; }
+    .logo { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 26px; }
+    .logo img { width: 40px; height: 40px; border-radius: 11px; }
+    .logo span { font: 800 20px/1 "Outfit", system-ui, sans-serif; letter-spacing: -.02em; }
+    .logo em { color: #e50914; }
+    h1 { font: 800 26px/1.2 "Outfit", system-ui, sans-serif; margin: 0 0 12px; letter-spacing: -.02em; }
+    p { color: #a8a8a8; font-size: 14px; line-height: 1.6; margin: 0 0 22px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    button, a.button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.06); color: #f7f7f7; text-decoration: none;
+      font: 600 13px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor: pointer; transition: background .2s, border-color .2s;
+    }
+    button:hover, a.button:hover { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.3); }
+    .primary { background: #e50914; border-color: #e50914; }
+    .primary:hover { background: #ff1a24; border-color: #ff1a24; }
+    .hint { margin-top: 22px; font-size: 12px; color: #6f6f6f; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #e50914; display: inline-block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <img src="./icons/icon-192.png" alt="" />
+      <span>Pure<em>Video</em></span>
+    </div>
+    <h1>Brak połączenia z internetem</h1>
+    <p>
+      Strona działa offline: katalog i ostatnio odwiedzane tytuły są w pamięci podręcznej.
+      Nowe pliki wideo wymagają jednak sieci — podłącz się i spróbuj ponownie.
+    </p>
+    <div class="actions">
+      <button class="primary" type="button" onclick="location.reload()">Spróbuj ponownie</button>
+      <a class="button" href="./">Strona główna</a>
+    </div>
+    <div class="hint"><span class="dot"></span> PureVideo · tryb offline</div>
+  </div>
+  <script>
+    window.addEventListener('online', () => { location.reload(); }, { once: true });
+  </script>
+</body>
+</html>
