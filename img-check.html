@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PureVideo — test źródeł obrazków</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #121212; color: #f7f7f7; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: #a8a8a8; font-size: 14px; margin: 0 0 22px; line-height: 1.55; }
+  .grid { display: grid; gap: 12px; }
+  .row { display: grid; grid-template-columns: 96px 1fr auto; gap: 14px; align-items: center;
+         background: #1a1a1d; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px 14px; }
+  .thumb { width: 96px; height: 54px; border-radius: 8px; background: #232329; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .name { font-size: 14px; font-weight: 600; }
+  .url { font-size: 11px; color: #8a8a8a; word-break: break-all; margin-top: 3px; font-family: ui-monospace, monospace; }
+  .status { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+  .wait { background: rgba(255,255,255,.1); color: #cfcfcf; }
+  .ok { background: rgba(46,204,113,.18); color: #2ecc71; }
+  .bad { background: rgba(229,9,20,.18); color: #ff6b6b; }
+  .note { margin-top: 26px; font-size: 13px; color: #a8a8a8; line-height: 1.6; }
+  code { background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .summary { margin: 18px 0 0; font-size: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: #1a1a1d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test źródeł obrazków</h1>
+  <p class="lead">
+    Ta strona sprawdza, które serwery obrazków są osiągalne z Twojej sieci. Każdy wiersz ładuje
+    ten sam plakat (<code>Avatar</code>) z innego źródła. Zostaw stronę otwartą na kilka sekund.
+  </p>
+  <div id="grid" class="grid"></div>
+  <div id="summary" class="summary">Czekam na wyniki…</div>
+  <div class="note">
+    <strong>Jak czytać wynik:</strong> jeśli „Bezpośrednio (TMDB)” jest na czerwono, a któryś z pośredników
+    na zielono — Twoja sieć blokuje <code>image.tmdb.org</code> i wystarczy przepuścić obrazki przez ten
+    działający pośrednik. Jeśli <em>wszystko</em> jest na czerwono, problem jest szerszy (zapora, DNS,
+    antywirus) i warto sprawdzić to samo na telefonie w danych komórkowych.
+  </div>
+</main>
+<script>
+  const PATH = 't/p/w500/6DfNtptjkIrevq4mDAB0XDXT0NO.jpg';
+  const ORIGINAL = 'https://image.tmdb.org/' + PATH;
+
+  const CANDIDATES = [
+    { name: 'Bezpośrednio (TMDB)', url: ORIGINAL },
+    { name: 'wsrv.nl', url: 'https://wsrv.nl/?url=' + encodeURIComponent('image.tmdb.org/' + PATH) + '&w=500&output=jpg' },
+    { name: 'DuckDuckGo proxy', url: 'https://external-content.duckduckgo.com/iu/?u=' + encodeURIComponent(ORIGINAL) + '&f=1&nofb=1' },
+    { name: 'statically.io', url: 'https://cdn.statically.io/img/image.tmdb.org/' + PATH },
+    { name: 'themoviedb.org', url: 'https://www.themoviedb.org/' + PATH },
+    { name: 'Kontrola: GitHub avatar', url: 'https://avatars.githubusercontent.com/u/1?s=96' }
+  ];
+
+  const grid = document.getElementById('grid');
+  const summary = document.getElementById('summary');
+  const results = [];
+
+  CANDIDATES.forEach((c, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML =
+      '<div class="thumb" id="thumb-' + i + '"></div>' +
+      '<div><div class="name">' + c.name + '</div><div class="url">' + c.url + '</div></div>' +
+      '<div class="status wait" id="status-' + i + '">…</div>';
+    grid.appendChild(row);
+
+    const started = performance.now();
+    const img = new Image();
+    img.referrerPolicy = 'strict-origin-when-cross-origin';
+    const done = (ok) => {
+      const ms = Math.round(performance.now() - started);
+      const status = document.getElementById('status-' + i);
+      status.className = 'status ' + (ok ? 'ok' : 'bad');
+      status.textContent = ok ? 'OK · ' + ms + ' ms' : 'BŁĄD · ' + ms + ' ms';
+      results[i] = { name: c.name, ok };
+      if (ok) document.getElementById('thumb-' + i).appendChild(img);
+      updateSummary();
+    };
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = c.url;
+    setTimeout(() => { if (results[i] === undefined) done(false); }, 12000);
+  });
+
+  function updateSummary() {
+    if (results.filter(Boolean).length !== CANDIDATES.length) return;
+    const working = results.filter((r) => r && r.ok).map((r) => r.name);
+    const direct = results[0] && results[0].ok;
+    let text;
+    if (direct) {
+      text = '✅ TMDB działa bezpośrednio — jeśli w aplikacji nadal nie ma plakatów, wyczyść cache przeglądarki (Ctrl+F5).';
+    } else if (working.length) {
+      text = '⚠️ TMDB jest zablokowane, ale te źródła działają: ' + working.join(', ') + '. Wystarczy przepuścić obrazki przez jedno z nich.';
+    } else {
+      text = '❌ Żadne źródło nie działa — to blokada sieciowa (zapora / DNS / antywirus). Sprawdź to samo na telefonie w danych komórkowych.';
+    }
+    summary.textContent = text;
+  }
+</script>
+</body>
+</html>
