@@ -1,0 +1,7 @@
+# build Androida
+android-app/build/
+android-app/debug.keystore
+
+# lokalne artefakty / podglądy
+dist/
+*.apk
