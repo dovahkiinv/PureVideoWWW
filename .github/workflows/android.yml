@@ -1,0 +1,103 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build APK (WebView wrapper)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK packages
+        run: |
+          set -e
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          ls "$SDK" || true
+          # runner GitHuba ma SDK preinstalowane; dokładamy tylko potrzebne pakiety
+          yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 \
+            || sudo sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 \
+            || echo "sdkmanager niedostępny — używam wersji preinstalowanych"
+          echo "--- build-tools:"; ls "$SDK/build-tools" || true
+          echo "--- platforms:"; ls "$SDK/platforms" || true
+
+      - name: Build APK
+        working-directory: android-app
+        run: |
+          set +e
+          bash build.sh > /tmp/build.log 2>&1
+          code=$?
+          cat /tmp/build.log
+          if [ $code -ne 0 ]; then
+            msg=$(tail -25 /tmp/build.log | tr '\n' '|' | sed 's/::/:/g' | cut -c1-900)
+            echo "::error title=Build APK failed::$msg"
+            exit $code
+          fi
+
+      - name: Artifact info
+        run: |
+          ls -lh android-app/build/purevideo-debug.apk
+          echo "### APK gotowy" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat android-app/build/purevideo-debug.apk.sha256 2>/dev/null || sha256sum android-app/build/purevideo-debug.apk >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: purevideo-apk
+          path: android-app/build/purevideo-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Verify APK
+        working-directory: android-app
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          APK=build/purevideo-debug.apk
+          "$SDK/build-tools/$BT/aapt2" dump badging "$APK" | grep -E "package:|launchable-activity:|application-label:|application-icon" | head -6
+          echo "--- podpis:"
+          "$SDK/build-tools/$BT/apksigner" verify --print-certs "$APK" | head -3
+          echo "--- wpisy w APK:"
+          unzip -l "$APK" | tail -8
+          MSG=$("$SDK/build-tools/$BT/aapt2" dump badging "$APK" | head -1)
+          echo "::notice title=APK OK::$MSG"
+
+      - name: Publish APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG=apk-debug
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG"               --title "PureVideo APK (debug)"               --notes "Automatycznie budowany APK (WebView + Android TV). Instalacja: włącz \"nieznane źródła\" i otwórz plik. Podpisany kluczem debug — nie do sklepu Play."               --prerelease
+          fi
+          gh release upload "$TAG" android-app/build/purevideo-debug.apk --clobber
+          echo "::notice title=Release::https://github.com/${{ github.repository }}/releases/download/$TAG/purevideo-debug.apk"

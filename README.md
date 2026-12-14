@@ -239,6 +239,33 @@ APK to wrapper (Capacitor/WebView) ładujący tę stronę, z manifestem zawieraj
 które obsługuje WebView Androida. Build musi się odbywać poza tą maszyną
 (brak JDK/Android SDK) — np. w GitHub Actions.
 
+## Zgodność ze starymi WebView (telewizory)
+
+Bundle aplikacji zawiera składnię ES2020 (`?.`, `??`, `||=`), której nie parsują
+WebView sprzed Chrome 85 — a takie właśnie bywają w telewizorach z Androidem
+i w emulatorach Android TV. Objaw: czarny ekran, mimo że działa np. zębatka ustawień.
+
+Rozwiązanie: **dwa warianty** ładowane przez inline loader w `index.html` (ES5):
+
+| Warunek | Ładowane pliki |
+| --- | --- |
+| przeglądarka rozumie `?.` i `??` | `pwa.js`, `profiles.js`, `sync.js`, `assets/index-uRAdpUCe.js` (moduły) |
+| starszy WebView | `assets/legacy-app.js` + `assets/index-legacy.js` (klasyczne skrypty, ES2015) |
+
+Przełączanie ręczne: `?legacy=1` (wymuś zgodność) i `?legacy=0` (wymuś nowoczesny).
+Po 7 sekundach bez zawartości `#root` (albo pod `?diag=1`) pokazuje się **panel
+diagnostyczny**: tryb, User-Agent, liczba elementów w `#root` i lista błędów JS.
+
+Warianty legacy generuje się lokalnie (GitHub Pages nic nie buduje):
+
+```bash
+node tools/build-legacy.mjs          # assets/legacy-app.js + assets/index-legacy.js
+node tools/version-assets.mjs        # hashe ?v= + wersja i SHELL w sw.js
+```
+
+Pliki legacy są commitowane — pamiętaj o ich przebudowie po każdej zmianie
+`profiles.js`, `sync.js`, `pwa.js` lub bundla.
+
 ## Wersjonowanie plików (cache)
 
 GitHub Pages cache'uje assety, a build ma stałe nazwy (`assets/index-uRAdpUCe.js`),

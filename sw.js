@@ -13,8 +13,8 @@
  * więc każda zmiana assetów unieważnia stare kopie.
  */
 
-const VERSION = '107ad64ec6';
-const SHELL = ["./","./index.html","./offline.html","./manifest.webmanifest","./favicon.svg","./static-catalog.json","./icons/icon-32.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./icons/apple-touch-icon-180.png","./pwa.js?v=4b8f77c1e2","./profiles.js?v=fadaf8dd0c","./sync.js?v=1a53af5840","./assets/index-uRAdpUCe.js?v=065493c435","./assets/index-YHhoYSUO.css?v=89f08db3ac"];
+const VERSION = 'b38ecfe4fa';
+const SHELL = ["./","./index.html","./offline.html","./manifest.webmanifest","./favicon.svg","./static-catalog.json","./icons/icon-32.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./icons/apple-touch-icon-180.png","./assets/index-YHhoYSUO.css?v=89f08db3ac","./pwa.js?v=4b8f77c1e2","./profiles.js?v=fadaf8dd0c","./sync.js?v=1a53af5840","./assets/index-uRAdpUCe.js?v=065493c435","./assets/legacy-app.js?v=9176a47b66","./assets/index-legacy.js?v=f047787c39"];
 
 const SHELL_CACHE = 'pv-shell-' + VERSION;
 const RUNTIME_CACHE = 'pv-runtime-' + VERSION;

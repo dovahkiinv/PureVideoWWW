@@ -41,12 +41,20 @@ const cssFile = 'assets/index-YHhoYSUO.css';
 const bundleHash = hashOf(read(bundleFile));
 const cssHash = hashOf(read(cssFile));
 
+// 3a. warianty zgodności (tools/build-legacy.mjs) — dla starszych WebView na TV
+const legacyAppFile = 'assets/legacy-app.js';
+const legacyBundleFile = 'assets/index-legacy.js';
+const legacyAppHash = hashOf(read(legacyAppFile));
+const legacyBundleHash = hashOf(read(legacyBundleFile));
+
 let html = read('index.html');
 html = html.replace(/(\.\/pwa\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${pwaHash}$3`);
 html = html.replace(/(\.\/profiles\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${profilesHash}$3`);
 html = html.replace(/(\.\/sync\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${syncHash}$3`);
 html = html.replace(/(\.\/assets\/index-uRAdpUCe\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${bundleHash}$3`);
 html = html.replace(/(\.\/assets\/index-YHhoYSUO\.css)(\?v=[^"']*)?(["'])/g, `$1?v=${cssHash}$3`);
+html = html.replace(/(\.\/assets\/legacy-app\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${legacyAppHash}$3`);
+html = html.replace(/(\.\/assets\/index-legacy\.js)(\?v=[^"']*)?(["'])/g, `$1?v=${legacyBundleHash}$3`);
 write('index.html', html);
 
 // 4. sw.js → lista plików powłoki (z aktualnymi ?v=) i wersja cache
@@ -59,7 +67,7 @@ const shell = [
   './icons/icon-maskable-512.png', './icons/apple-touch-icon-180.png',
   ...new Set(assetRefs),
 ];
-const swVersion = hashOf(shell.join('|') + coreHash + profilesHash + pwaHash + syncHash);
+const swVersion = hashOf(shell.join('|') + coreHash + profilesHash + pwaHash + syncHash + legacyAppHash + legacyBundleHash);
 let sw = read('sw.js');
 sw = sw.replace(/const VERSION = '[^']*';/, `const VERSION = '${swVersion}';`);
 sw = sw.replace(/const SHELL = .*?;/, 'const SHELL = ' + JSON.stringify(shell) + ';');
@@ -71,4 +79,6 @@ console.log('pwa.js      ', pwaHash);
 console.log('sw.js       ', swVersion, '(' + shell.length + ' plików powłoki)');
 console.log('sync.js     ', syncHash);
 console.log('bundle      ', bundleHash);
+console.log('legacy-app  ', legacyAppHash);
+console.log('legacy-bundl', legacyBundleHash);
 console.log('css         ', cssHash);

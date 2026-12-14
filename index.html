@@ -20,13 +20,154 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://image.tmdb.org" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script type="module" src="./pwa.js?v=4b8f77c1e2"></script>
-  <script type="module" src="./profiles.js?v=fadaf8dd0c"></script>
-  <script type="module" src="./sync.js?v=1a53af5840"></script>
-  <script type="module" crossorigin src="./assets/index-uRAdpUCe.js?v=065493c435"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-YHhoYSUO.css?v=89f08db3ac">
 </head>
 <body class="bg-[#121212] text-[#f7f7f7] antialiased selection:bg-[#e50914] selection:text-white">
   <div id="root"></div>
+
+  <!--
+    Loader (ES5, celowo bez nowoczesnej składni).
+
+    Nowoczesna przeglądarka dostaje moduły ES2020. Starszy WebView (telewizory,
+    Android 8-10) nie parsuje `?.`/`??`/`||=` — wtedy ładujemy transpilowane
+    warianty z tools/build-legacy.mjs. Gdy strona mimo wszystko nie wstanie,
+    pokazujemy panel diagnostyczny (UA, tryb, błędy).
+  -->
+  <script>
+  (function () {
+    'use strict';
+
+    var errors = [];
+    var started = Date.now();
+
+    window.addEventListener('error', function (event) {
+      var file = event && event.filename ? String(event.filename).split('/').pop() : '';
+      errors.push((event && event.message ? event.message : 'błąd') + (file ? ' (' + file + ')' : ''));
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event && event.reason;
+      errors.push('promise: ' + ((reason && reason.message) || reason || 'nieznany'));
+    });
+
+    var modern = true;
+    try {
+      new Function('var o={a:1};return (o?.a ?? 2) === 1;');
+    } catch (error) {
+      modern = false;
+    }
+    window.__PV_LEGACY__ = !modern;
+
+    var FILES = {
+      pwa: './pwa.js?v=4b8f77c1e2',
+      profiles: './profiles.js?v=fadaf8dd0c',
+      sync: './sync.js?v=1a53af5840',
+      bundle: './assets/index-uRAdpUCe.js?v=065493c435',
+      legacyApp: './assets/legacy-app.js?v=9176a47b66',
+      legacyBundle: './assets/index-legacy.js?v=f047787c39'
+    };
+
+    function load(list, done) {
+      var index = 0;
+      function next() {
+        if (index >= list.length) { if (done) done(); return; }
+        var item = list[index++];
+        var script = document.createElement('script');
+        if (item.module) script.type = 'module';
+        else script.async = false;
+        script.src = item.src;
+        script.onload = next;
+        script.onerror = function () {
+          errors.push('nie wczytano: ' + item.src.split('/').pop());
+          next();
+        };
+        document.head.appendChild(script);
+      }
+      next();
+    }
+
+    function panel(reason) {
+      if (document.getElementById('pv-diag')) return;
+      var ua = navigator.userAgent || '';
+      var box = document.createElement('div');
+      box.id = 'pv-diag';
+      box.setAttribute('style',
+        'position:fixed;left:0;right:0;bottom:0;z-index:99999;max-height:60vh;overflow:auto;' +
+        'background:rgba(12,12,14,.97);color:#e8e8e8;border-top:2px solid #e50914;' +
+        'font:12px/1.5 monospace;padding:14px 16px;white-space:pre-wrap;');
+
+      var title = document.createElement('div');
+      title.textContent = 'Diagnostyka PureVideo — ' + reason;
+      title.setAttribute('style', 'font:700 13px monospace;color:#fff;margin-bottom:8px;');
+      box.appendChild(title);
+
+      var info = document.createElement('div');
+      info.textContent =
+        'tryb: ' + (modern ? 'nowoczesny (ES2020)' : 'zgodności (ES2015)') + '\n' +
+        'start: ' + new Date(started).toLocaleTimeString() + '\n' +
+        'root: ' + document.getElementById('root').children.length + ' elementów\n' +
+        'UA: ' + ua;
+      box.appendChild(info);
+
+      if (errors.length) {
+        var list = document.createElement('div');
+        list.textContent = '\nbłędy:\n- ' + errors.slice(0, 6).join('\n- ');
+        list.setAttribute('style', 'color:#ff9a9a;');
+        box.appendChild(list);
+      }
+
+      var actions = document.createElement('div');
+      actions.setAttribute('style', 'margin-top:12px;display:flex;gap:8px;');
+      var reload = document.createElement('button');
+      reload.textContent = 'Odśwież';
+      reload.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:0;background:#e50914;color:#fff;font:700 12px sans-serif;');
+      reload.onclick = function () { location.reload(); };
+      var legacy = document.createElement('button');
+      legacy.textContent = modern ? 'Wymuś tryb zgodności' : 'Tryb nowoczesny';
+      legacy.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:1px solid #555;background:#1c1c20;color:#fff;font:700 12px sans-serif;');
+      legacy.onclick = function () { location.search = modern ? '?legacy=1' : '?legacy=0'; };
+      actions.appendChild(reload);
+      actions.appendChild(legacy);
+      box.appendChild(actions);
+
+      document.body.appendChild(box);
+    }
+
+    // ?legacy=1 wymusza wariant zgodności, ?legacy=0 — nowoczesny (przydatne na TV)
+    var forced = /[?&]legacy=1/.test(location.search);
+    var forcedModern = /[?&]legacy=0/.test(location.search);
+    if (forced) modern = false;
+    if (forcedModern) modern = true;
+    window.__PV_LEGACY__ = !modern;
+
+    function afterLoad() {
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        if (!root || root.children.length === 0) panel('strona nie wystartowała');
+      }, 7000);
+    }
+
+    function start() {
+      if (modern) {
+        load([
+          { src: FILES.pwa, module: true },
+          { src: FILES.profiles, module: true },
+          { src: FILES.sync, module: true },
+          { src: FILES.bundle, module: true }
+        ], afterLoad);
+      } else {
+        load([
+          { src: FILES.legacyApp },
+          { src: FILES.legacyBundle }
+        ], afterLoad);
+      }
+      if (/[?&]diag=1/.test(location.search)) setTimeout(function () { panel('tryb diagnostyczny'); }, 1200);
+    }
+
+    start();
+  })();
+  </script>
+  <noscript>
+    <p style="padding:24px;font-family:sans-serif;color:#eee">PureVideo wymaga JavaScript. Włącz go w przeglądarce.</p>
+  </noscript>
 </body>
 </html>
