@@ -113,6 +113,19 @@ Przyciski i status są w pływającym elemencie w prawym dolnym rogu
 | `Firebase odrzucił klucz API…` | restrykcje klucza (Android/iOS) — dodaj aplikację Web |
 | `Logowanie e-mailem jest wyłączone…` | provider Email/Password wyłączony |
 
+## Wersjonowanie plików (cache)
+
+GitHub Pages cache'uje assety, a build ma stałe nazwy (`assets/index-uRAdpUCe.js`),
+więc bez zmiany URL-a przeglądarka potrafi pokazywać starą wersję po deployu.
+Po każdej zmianie w `assets/`, `sync.js` lub `sync-core.js` uruchom:
+
+```bash
+node tools/version-assets.mjs
+```
+
+Skrypt dopisuje `?v=<hash>` do `index.html` oraz do importu `sync-core.js` w `sync.js`,
+dzięki czemu nowa wersja jest pobierana natychmiast.
+
 ## Znane ograniczenia
 
 - Eksport zawiera odcinki tylko **pierwszego sezonu** dla seriali — pozostałe sezony

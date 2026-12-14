@@ -12,7 +12,7 @@
  *   }
  */
 
-import { mergeState, detectRemovals, sameState, emptyState } from './sync-core.js';
+import { mergeState, detectRemovals, sameState, emptyState } from './sync-core.js?v=475a7e5a8c';
 
 const DEFAULT_CONFIG = {
   apiKey: 'AIzaSyCqlezx_NNWwdQWINHdSL6JnNfOS6kjwKw',
