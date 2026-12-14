@@ -124,8 +124,8 @@ wbudowanej czwórki (`window.__PVProfiles.list()`).
 
 - **nazwę** (1–20 znaków), **kolor akcentu**, **odznakę** (2 znaki, domyślnie inicjały),
 - **flagę „profil dziecięcy”**,
-- **dodawać i usuwać profile** — maksymalnie 6, profili domyślnych
-  (`main`, `salon-tv`, `filmy`, `kids`) nie można usunąć,
+- **dodawać i usuwać profile** — maksymalnie 6; usunąć można każdy profil
+  (także wbudowane `main`, `salon-tv`, `filmy`, `kids`), byle został przynajmniej jeden,
 - **przełączać profil** (przycisk „Użyj” albo menu „Przełącz profil” w nagłówku),
 - **czyścić dane** aktywnego profilu i **wylogować** konto.
 
@@ -154,6 +154,51 @@ Reguły z sekcji wyżej już to pokrywają (`profiles/{profileId}` i `web/{docId
 dopasowują dowolne ID), więc w konsoli Firebase nie trzeba nic zmieniać.
 Konflikty rozstrzyga `updatedAtMillis` (last-write-wins) — zarówno dla danych, jak i dla definicji profili.
 
+## PWA i tryb offline
+
+Strona jest instalowalna jako aplikacja (Chrome/Edge/Android, „Dodaj do ekranu głównego”
+na iOS i w przeglądarkach TV) i działa po pierwszym wejściu także bez sieci.
+
+| Plik | Rola |
+| --- | --- |
+| `manifest.webmanifest` | nazwa, ikony 192/512 + maskable, `display: standalone`, `theme_color` |
+| `sw.js` | service worker: cache powłoki, katalogu, strumieni i plakatów |
+| `pwa.js` | rejestracja SW, pasek „Nowa wersja” i „Brak połączenia”, `window.__PVPWA` |
+| `offline.html` | ekran zapasowy dla nawigacji bez sieci |
+| `icons/*.png` | ikony 32/192/512/maskable + `apple-touch-icon` 180 |
+
+### Strategie cache
+
+| Zasób | Strategia |
+| --- | --- |
+| nawigacje (HTML) | network-first → cache powłoki → `offline.html` |
+| `static-catalog.json` | stale-while-revalidate (start z cache, świeżość w tle) |
+| `streams/<id>.json` | network-first → cache (offline pokaże ostatnio odwiedzone) |
+| JS/CSS/ikony | cache-first (URL-e mają `?v=<hash>`, więc cache nie „zakleszcza” wersji) |
+| plakaty (`image.tmdb.org`, `wsrv.nl`, `themoviedb.org`, DuckDuckGo) | cache-first, limit 160 obrazków |
+| `identitytoolkit` / `firestore` / `securetoken` | **nigdy** nie cache'owane (logowanie i sync zawsze na żywo) |
+
+Cache ma limit: 160 obrazków i 80 plików runtime (najstarsze wypadają).
+
+### Aktualizacja aplikacji
+
+`sw.js` ma `VERSION` i listę `SHELL` nadpisywane przez `tools/version-assets.mjs`,
+więc każdy deploy unieważnia stare cache. Gdy w tle pojawi się nowa wersja,
+`pwa.js` pokazuje pasek **„Nowa wersja PureVideo jest gotowa — Odśwież”**.
+
+```js
+// konsola: przydatne przy testach
+await __PVPWA.update();        // sprawdź nową wersję
+await __PVPWA.clearCaches();   // wyczyść cache (pv-*)
+```
+
+### Testowanie offline
+
+1. Otwórz stronę, przejdź po kilku tytułach (żeby wpadły do cache).
+2. DevTools → **Application → Service Workers** → zaznacz **Offline**.
+3. Odśwież — powinien wstać katalog z cache, a wejście w nieodwiedzony tytuł
+   pokaże `offline.html` lub pusty odtwarzacz.
+
 ## Wersjonowanie plików (cache)
 
 GitHub Pages cache'uje assety, a build ma stałe nazwy (`assets/index-uRAdpUCe.js`),
@@ -164,8 +209,9 @@ Po każdej zmianie w `assets/`, `sync.js` lub `sync-core.js` uruchom:
 node tools/version-assets.mjs
 ```
 
-Skrypt dopisuje `?v=<hash>` do `index.html` oraz do importu `sync-core.js` w `sync.js`,
-dzięki czemu nowa wersja jest pobierana natychmiast.
+Skrypt dopisuje `?v=<hash>` do `index.html` (bundle, CSS, `profiles.js`, `pwa.js`),
+do importu `sync-core.js` w `sync.js`, a także **nadpisuje `VERSION` i listę `SHELL`
+w `sw.js`** — dzięki temu service worker od razu unieważnia stare cache.
 
 ## Znane ograniczenia
 

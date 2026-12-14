@@ -185,17 +185,24 @@
     return normalized;
   }
 
+  function nextName() {
+    let index = 1;
+    const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
+    while (taken.has(('profil ' + index).toLowerCase())) index += 1;
+    return 'Profil ' + index;
+  }
+
   function create(name, accent) {
     if (profiles.length >= MAX_PROFILES) throw new Error('Możesz mieć maksymalnie ' + MAX_PROFILES + ' profile.');
     const id = 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    return upsert({ id, name: name || 'Nowy profil', accent: accent || ACCENTS[4], isKids: false });
+    return upsert({ id, name: name || nextName(), accent: accent || ACCENTS[4], isKids: false });
   }
 
   function remove(id) {
     const target = profiles.find((p) => p.id === id);
     if (!target) return false;
-    if (target.isDefault) throw new Error('Profilu domyślnego nie można usunąć.');
     if (profiles.length <= 1) throw new Error('Musi zostać przynajmniej jeden profil.');
+    const wasActive = activeId() === id;
     const index = profiles.findIndex((p) => p.id === id);
     profiles.splice(index, 1);
     try {
@@ -203,7 +210,7 @@
       localStorage.removeItem('pv_progress_v2_' + id);
       localStorage.removeItem('pv_removed_v2_' + id);
     } catch {}
-    if (activeId() === id) setActive(profiles[0].id);
+    if (wasActive) setActive(profiles[0].id);
     writeStore();
     notify('profiles');
     return true;
@@ -246,10 +253,10 @@
   /* --------------------------------------------------------- settings UI */
 
   const STYLE = `
-.pv-set-fab{position:fixed;right:20px;top:72px;z-index:70;display:inline-flex;align-items:center;justify-content:center;
-  width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(18,18,18,.82);
-  color:#f7f7f7;backdrop-filter:blur(12px);cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45);transition:transform .2s,border-color .2s}
-.pv-set-fab:hover{transform:rotate(30deg);border-color:rgba(255,255,255,.3)}
+.pv-set-fab{position:fixed;right:20px;top:72px;z-index:71;display:inline-flex;align-items:center;justify-content:center;
+  width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:rgba(28,28,28,.92);
+  color:#fff;backdrop-filter:blur(12px);cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.55);transition:transform .2s,border-color .2s,background .2s}
+.pv-set-fab:hover{transform:rotate(30deg);border-color:#e50914;background:rgba(229,9,20,.22)}
 .pv-set-backdrop{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.66);backdrop-filter:blur(4px);display:flex;
   align-items:center;justify-content:center;padding:16px}
 .pv-set-modal{width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px;border:1px solid rgba(255,255,255,.12);
@@ -279,7 +286,7 @@
 .pv-set-hint{color:#9a9a9a;font-size:11px;margin-top:6px}
 .pv-set-status{color:#c9c9c9;font-size:12px;margin-bottom:8px}
 .pv-set-actions{display:flex;gap:8px;flex-wrap:wrap}
-@media (max-width:767px){.pv-set-fab{top:66px;right:12px;width:34px;height:34px}}
+@media (max-width:767px){.pv-set-fab{top:66px;right:12px;width:38px;height:38px}}
 `;
 
   let ui = null;
@@ -323,7 +330,7 @@
     const nameInput = el('input', 'pv-set-input');
     nameInput.type = 'text';
     nameInput.maxLength = MAX_NAME;
-    nameInput.placeholder = 'Nazwa profilu';
+    nameInput.placeholder = isNew ? nextName() : 'Nazwa profilu';
     nameInput.value = draft.name;
     form.appendChild(nameInput);
 
@@ -465,7 +472,7 @@
         row.appendChild(use);
       }
 
-      if (!profile.isDefault) {
+      if (profiles.length > 1) {
         const del = el('button', 'pv-set-mini danger', 'Usuń');
         del.type = 'button';
         del.addEventListener('click', () => {
@@ -574,7 +581,7 @@
     fab.type = 'button';
     fab.title = 'Ustawienia i profile';
     fab.setAttribute('aria-label', 'Ustawienia i profile');
-    fab.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    fab.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/>' +
       '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 ' +
       '1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 ' +
@@ -608,7 +615,11 @@
     [250, 700, 1500, 3000].forEach((delay) => setTimeout(placeFab, delay));
     window.addEventListener('resize', placeFab);
     window.addEventListener('scroll', placeFab, { passive: true });
-    window.addEventListener('load', placeFab);
+    window.addEventListener('load', () => {
+      placeFab();
+      watchSyncPill();
+    });
+    setTimeout(watchSyncPill, 600);
     try {
       new MutationObserver(() => placeFab()).observe(document.body, { childList: true, subtree: true });
     } catch {}
@@ -616,16 +627,17 @@
   }
 
   /** Ustawia zębatkę po lewej stronie przycisku synchronizacji. */
-  function placeFab() {
+  function placeNow() {
     if (!ui) return;
     const fab = ui.fab;
     const sync = document.querySelector('.pv-sync-fab');
     if (sync) {
       const rect = sync.getBoundingClientRect();
-      const width = fab.offsetWidth || 36;
-      if (rect.width > 0 && rect.left - width - 8 > 8) {
-        fab.style.left = Math.round(rect.left - width - 8) + 'px';
-        fab.style.top = Math.round(rect.top + (rect.height - (fab.offsetHeight || 36)) / 2) + 'px';
+      const width = fab.offsetWidth || 40;
+      const height = fab.offsetHeight || 40;
+      if (rect.width > 0 && rect.left - width - 10 > 8) {
+        fab.style.left = Math.round(rect.left - width - 10) + 'px';
+        fab.style.top = Math.round(rect.top + (rect.height - height) / 2) + 'px';
         fab.style.right = 'auto';
         return;
       }
@@ -633,6 +645,21 @@
     fab.style.left = 'auto';
     fab.style.right = '20px';
     fab.style.top = '72px';
+  }
+
+  // sync.js przelicza swoją pozycję w tej samej klatce co mutacja DOM — dlatego
+  // mierzymy drugi raz w requestAnimationFrame, żeby złapać już finalne miejsce.
+  function placeFab() {
+    placeNow();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(placeNow);
+  }
+
+  function watchSyncPill() {
+    const sync = document.querySelector('.pv-sync-fab');
+    if (!sync || typeof ResizeObserver !== 'function') return;
+    try {
+      new ResizeObserver(() => placeNow()).observe(sync);
+    } catch {}
   }
 
   function openPanel() {
