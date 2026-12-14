@@ -374,10 +374,11 @@ function onProgressChange(nextProgress) {
 /* --------------------------------------------------------------------- UI */
 
 const STYLE = `
-.pv-sync-fab{position:fixed;right:14px;bottom:14px;z-index:70;display:inline-flex;align-items:center;gap:8px;
-  height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(18,18,18,.86);
+.pv-sync-fab{position:fixed;right:20px;top:72px;z-index:70;display:inline-flex;align-items:center;gap:8px;
+  height:36px;padding:0 13px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(18,18,18,.82);
   color:#f7f7f7;font:600 12px/1 "Plus Jakarta Sans",system-ui,sans-serif;backdrop-filter:blur(12px);cursor:pointer;
   box-shadow:0 10px 30px rgba(0,0,0,.45);transition:border-color .2s,transform .2s}
+@media (max-width:767px){.pv-sync-fab{top:66px;right:12px;height:34px;padding:0 11px;font-size:11px}}
 .pv-sync-fab:hover{border-color:rgba(255,255,255,.35);transform:translateY(-1px)}
 .pv-sync-fab .pv-dot{width:7px;height:7px;border-radius:999px;background:#8a8a8a}
 .pv-sync-fab[data-state=synced] .pv-dot{background:#2ecc71}
