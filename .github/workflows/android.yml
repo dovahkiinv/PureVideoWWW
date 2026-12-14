@@ -28,11 +28,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: SDK packages
-        run: sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
+      - name: Android SDK packages
+        run: |
+          set -e
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          ls "$SDK" || true
+          # runner GitHuba ma SDK preinstalowane; dokładamy tylko potrzebne pakiety
+          yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 \
+            || sudo sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 \
+            || echo "sdkmanager niedostępny — używam wersji preinstalowanych"
+          echo "--- build-tools:"; ls "$SDK/build-tools" || true
+          echo "--- platforms:"; ls "$SDK/platforms" || true
 
       - name: Build APK
         working-directory: android-app
