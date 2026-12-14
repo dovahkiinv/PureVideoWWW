@@ -60,7 +60,8 @@ echo "==> 2/6 aapt2 link (manifest + zasoby → APK szkielet)"
 
 echo "==> 3/6 javac (kod źródłowy)"
 # shellcheck disable=SC2046
-javac -source 11 -target 11 -bootclasspath "$ANDROID_JAR" -encoding UTF-8 \
+# target 8 + bootclasspath android.jar — JDK 17 nie pozwala na -bootclasspath przy target >= 9
+javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -encoding UTF-8 -Xlint:-options \
   -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
 
 echo "==> 4/6 d8 (classes.dex)"

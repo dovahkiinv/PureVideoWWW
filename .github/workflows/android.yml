@@ -45,7 +45,16 @@ jobs:
 
       - name: Build APK
         working-directory: android-app
-        run: bash build.sh
+        run: |
+          set +e
+          bash build.sh > /tmp/build.log 2>&1
+          code=$?
+          cat /tmp/build.log
+          if [ $code -ne 0 ]; then
+            msg=$(tail -25 /tmp/build.log | tr '\n' '|' | sed 's/::/:/g' | cut -c1-900)
+            echo "::error title=Build APK failed::$msg"
+            exit $code
+          fi
 
       - name: Artifact info
         run: |
