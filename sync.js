@@ -415,14 +415,30 @@ const ICON_CLOUD = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" 
 
 let ui = null;
 
-/** Znajduje przycisk "Aplikacja Android / TV" w nagłówku. */
+/**
+ * Znajduje przycisk "Aplikacja Android / TV" w nagłówku.
+ * React renderuje się po starcie modułu, a markup może się zmieniać przy scrollu,
+ * więc szukamy po tekście i wybieramy najmniejszy klikalny element.
+ */
 function findHeaderAnchor() {
-  const nodes = document.querySelectorAll('button, a');
+  const nodes = document.querySelectorAll('button, a, [role="button"], div, span');
+  const matches = [];
   for (const node of nodes) {
     const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
-    if (/aplikacja/i.test(text) && /android/i.test(text)) return node;
+    if (!/aplikacja/i.test(text) || !/android/i.test(text)) continue;
+    if (text.length > 40) continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 60 || rect.height < 16 || rect.height > 64) continue;
+    matches.push({ node, area: rect.width * rect.height });
   }
-  return null;
+  if (!matches.length) return null;
+  const clickable = matches.filter(({ node }) => {
+    const tag = node.tagName;
+    return tag === 'BUTTON' || tag === 'A' || node.getAttribute('role') === 'button';
+  });
+  const pool = clickable.length ? clickable : matches;
+  pool.sort((a, b) => a.area - b.area);
+  return pool[0].node;
 }
 
 /** Ustawia przycisk tuż po lewej stronie "Aplikacja Android / TV", a gdy go nie ma — w prawy górny róg. */
@@ -466,6 +482,9 @@ function mountUI() {
   document.body.appendChild(panel);
   ui = { fab, panel };
   placeFab();
+  // React montuje nagłówek po starcie modułu — próbujemy kilka razy
+  [250, 700, 1500, 3000].forEach((delay) => setTimeout(placeFab, delay));
+  window.addEventListener('load', placeFab);
   let scheduled = 0;
   const schedule = () => {
     if (scheduled) return;
