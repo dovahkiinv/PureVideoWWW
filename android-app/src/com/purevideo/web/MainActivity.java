@@ -17,6 +17,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -123,7 +124,12 @@ public class MainActivity extends Activity {
                 currentUrl = url;
                 // Dajemy stronie kilka sekund; jeśli React nie zamontował nic,
                 // pokazujemy natywną diagnostykę (działa nawet przy błędzie JS).
-                view.postDelayed(() -> checkRendered(url), 5000);
+                view.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        checkRendered(url);
+                    }
+                }, 5000);
             }
         });
 
@@ -184,11 +190,14 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(
                 "(function(){var r=document.getElementById('root');" +
                         "return r?String(r.children.length):'-1';})()",
-                value -> {
-                    String cleaned = value == null ? "-1" : value.replace("\"", "").trim();
-                    if (!"0".equals(cleaned) && !"-1".equals(cleaned)) return;
-                    if (currentUrl == null) currentUrl = url;
-                    showNativeDiagnostics("root children = " + cleaned);
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        String cleaned = value == null ? "-1" : value.replace("\"", "").trim();
+                        if (!"0".equals(cleaned) && !"-1".equals(cleaned)) return;
+                        if (currentUrl == null) currentUrl = url;
+                        showNativeDiagnostics("root children = " + cleaned);
+                    }
                 });
     }
 
@@ -232,12 +241,22 @@ public class MainActivity extends Activity {
 
         Button reload = new Button(this);
         reload.setText("Odśwież");
-        reload.setOnClickListener(v -> reloadPage(false));
+        reload.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                reloadPage(false);
+            }
+        });
         actions.addView(reload);
 
         Button legacy = new Button(this);
         legacy.setText("Tryb zgodności");
-        legacy.setOnClickListener(v -> reloadPage(true));
+        legacy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                reloadPage(true);
+            }
+        });
         actions.addView(legacy);
 
         panel.addView(actions);
