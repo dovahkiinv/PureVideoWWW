@@ -12,6 +12,9 @@ on:
       - 'android-app/**'
       - '.github/workflows/android.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build APK (WebView wrapper)
@@ -71,3 +74,30 @@ jobs:
           path: android-app/build/purevideo-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Verify APK
+        working-directory: android-app
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          APK=build/purevideo-debug.apk
+          "$SDK/build-tools/$BT/aapt2" dump badging "$APK" | grep -E "package:|launchable-activity:|application-label:|application-icon" | head -6
+          echo "--- podpis:"
+          "$SDK/build-tools/$BT/apksigner" verify --print-certs "$APK" | head -3
+          echo "--- wpisy w APK:"
+          unzip -l "$APK" | tail -8
+          MSG=$("$SDK/build-tools/$BT/aapt2" dump badging "$APK" | head -1)
+          echo "::notice title=APK OK::$MSG"
+
+      - name: Publish APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG=apk-debug
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG"               --title "PureVideo APK (debug)"               --notes "Automatycznie budowany APK (WebView + Android TV). Instalacja: włącz \"nieznane źródła\" i otwórz plik. Podpisany kluczem debug — nie do sklepu Play."               --prerelease
+          fi
+          gh release upload "$TAG" android-app/build/purevideo-debug.apk --clobber
+          echo "::notice title=Release::https://github.com/${{ github.repository }}/releases/download/$TAG/purevideo-debug.apk"
