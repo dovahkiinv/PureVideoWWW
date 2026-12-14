@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PureVideo — podgląd Android TV</title>
+<style>
+  :root { color-scheme: dark; --focus: #ffffff; --accent: #e50914; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: "Plus Jakarta Sans", system-ui, sans-serif; color: #f7f7f7; }
+
+  .stage { position: relative; width: min(100vw, 177.7vh); height: min(56.25vw, 100vh); overflow: hidden;
+    background: radial-gradient(circle at 70% 10%, #1c1c22 0%, #101013 45%, #0a0a0c 100%); }
+
+  /* szyna nawigacji */
+  .rail { position: absolute; inset: 0 auto 0 0; width: 8.6%; padding: 3.4% 0 0; display: flex; flex-direction: column;
+    align-items: center; gap: 1.6%; background: linear-gradient(90deg, rgba(0,0,0,.55), rgba(0,0,0,0)); }
+  .rail .logo { width: 46%; margin-bottom: 8%; border-radius: 22%; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  .nav { width: 74%; display: flex; flex-direction: column; align-items: center; gap: 5%; padding: 4% 0; border-radius: 14px;
+    color: #9a9a9a; transition: background .18s, color .18s, transform .18s; }
+  .nav svg { width: 46%; height: auto; }
+  .nav span { font-size: 1.05vh; letter-spacing: .02em; margin-top: 12%; text-align: center; }
+  .nav.focused { color: #fff; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85); transform: scale(1.04); }
+
+  /* treść */
+  .content { position: absolute; inset: 0 0 0 11%; padding: 3.2% 4% 0 0; display: flex; flex-direction: column; }
+  .hero { position: relative; flex: 0 0 42%; border-radius: 18px; overflow: hidden; background: #141418; }
+  .hero img { width: 100%; height: 100%; object-fit: cover; opacity: .82; }
+  .hero .shade { position: absolute; inset: 0; background: linear-gradient(.08turn, rgba(8,8,10,.96) 18%, rgba(8,8,10,.35) 58%, rgba(8,8,10,.05) 85%); }
+  .hero .text { position: absolute; left: 3.4%; bottom: 12%; max-width: 56%; }
+  .hero .badge { display: inline-flex; align-items: center; gap: .5em; padding: .35em .7em; border-radius: 6px;
+    background: rgba(255,255,255,.1); font-size: 1.05vh; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .hero h1 { margin: .5em 0 .35em; font-family: "Outfit", system-ui, sans-serif; font-size: 4.1vh; line-height: 1.1; letter-spacing: -.02em; }
+  .hero .meta { color: #b9b9b9; font-size: 1.35vh; }
+  .hero .desc { color: #d3d3d3; font-size: 1.25vh; line-height: 1.5; margin-top: .8em; max-width: 92%;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hero .actions { display: flex; gap: .8em; margin-top: 1.6em; }
+  .btn { display: inline-flex; align-items: center; gap: .55em; padding: .85em 1.5em; border-radius: 999px; border: 0;
+    font: 700 1.35vh/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor: pointer; color: #0a0a0a; background: #fff; }
+  .btn.ghost { background: rgba(255,255,255,.14); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
+  .btn.focused { box-shadow: 0 0 0 3px #fff, 0 12px 30px rgba(0,0,0,.55); transform: scale(1.04); }
+
+  /* rzędy */
+  .rows { flex: 1; overflow: hidden; padding-top: 2.2%; }
+  .row { margin-bottom: 1.9%; }
+  .row h2 { margin: 0 0 .55em; font-size: 1.55vh; font-weight: 700; letter-spacing: .01em; }
+  .row h2 em { color: #8f8f8f; font-style: normal; font-weight: 600; margin-left: .6em; font-size: .85em; }
+  .track { display: flex; gap: .75%; transition: transform .22s ease; will-change: transform; }
+  .card { position: relative; flex: 0 0 auto; width: 7.2%; border-radius: 10px; overflow: hidden; background: #1a1a1e;
+    transition: transform .16s, box-shadow .16s; }
+  .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #24242a; }
+  .card .rank { position: absolute; left: 4%; top: 2%; font: 800 3vh/1 "Outfit", system-ui, sans-serif; color: #fff;
+    text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+  .card .cap { padding: 6% 7% 8%; font-size: 1.05vh; line-height: 1.35; color: #cfcfcf; }
+  .card .cap b { display: block; color: #fff; font-size: 1.1vh; margin-bottom: .25em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card.focused { transform: scale(1.09); box-shadow: 0 0 0 3px #fff, 0 16px 34px rgba(0,0,0,.65); z-index: 2; }
+
+  /* pasek podpowiedzi */
+  .hints { position: absolute; left: 11%; right: 0; bottom: 0; display: flex; align-items: center; gap: 1.6%;
+    padding: 1.1% 4% 1.4% 0; font-size: 1.15vh; color: #9c9c9c; }
+  .hints kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 2.1em; height: 2.1em;
+    padding: 0 .45em; margin-right: .45em; border-radius: 6px; background: rgba(255,255,255,.12);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); color: #fff; font: 700 .95em/1 system-ui, sans-serif; }
+  .hints .spacer { flex: 1; }
+  .hints .tag { color: #e8e8e8; background: rgba(229,9,20,.18); box-shadow: inset 0 0 0 1px rgba(229,9,20,.45);
+    padding: .45em .8em; border-radius: 999px; font-weight: 700; }
+
+  .toast { position: absolute; left: 50%; bottom: 12%; transform: translate(-50%, 12px); padding: .9em 1.4em;
+    border-radius: 12px; background: rgba(20,20,24,.96); box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 18px 40px rgba(0,0,0,.6);
+    font-size: 1.3vh; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .note { position: absolute; right: 1.4%; top: 1.2%; font-size: 1vh; color: #7c7c7c; text-align: right; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <nav class="rail">
+    <img class="logo" src="./icons/icon-192.png" alt="PureVideo" />
+    <div class="nav f" tabindex="-1" data-kind="nav" data-label="Szukaj">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      <span>Szukaj</span>
+    </div>
+    <div class="nav f" tabindex="-1" data-kind="nav" data-label="Strona główna">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/></svg>
+      <span>Główna</span>
+    </div>
+    <div class="nav f" tabindex="-1" data-kind="nav" data-label="Filmy">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg>
+      <span>Filmy</span>
+    </div>
+    <div class="nav f" tabindex="-1" data-kind="nav" data-label="Seriale">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="m8 3 4 4 4-4"/></svg>
+      <span>Seriale</span>
+    </div>
+    <div class="nav f" tabindex="-1" data-kind="nav" data-label="Moja lista">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+      <span>Lista</span>
+    </div>
+    <div class="nav f" tabindex="-1" data-kind="nav" data-label="Ustawienia">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+      <span>Ustawienia</span>
+    </div>
+  </nav>
+
+  <div class="content">
+    <section class="hero">
+      <img src="https://image.tmdb.org/t/p/w1280/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg" alt="" />
+      <div class="shade"></div>
+      <div class="text">
+        <span class="badge">Film · pg-13 · TMDB 6.9</span>
+        <h1>Igrzyska śmierci: Wschód słońca w dniu dożynek</h1>
+        <div class="meta">Akcja · Przygodowy · Sci-Fi · 2026</div>
+        <div class="desc">W podzielonym na dystrykty państwie Panem, ze stolicą w Kapitolu, co roku odbywają się krwawe igrzyska, w których rywalizują młodzi reprezentanci każdego z dystryktów. Zwycięzca może być tylko jeden… W tym szczególnym roku, z okazji Drugiego Ćwierćwiecza Poskromienia, na arenę skierowanych zostanie dwukrotnie więcej trybutów. Wśród nich szesnastoletni Haymitch Abernathy z Dwunastego Dystryktu.</div>
+        <div class="actions">
+          <button class="btn f" data-kind="action" data-label="Odtwórz Igrzyska śmierci: Wschód słońca w dniu dożynek">▶ Odtwórz</button>
+          <button class="btn ghost f" data-kind="action" data-label="Więcej informacji">Więcej informacji</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="rows" id="rows"></div>
+  </div>
+
+  <div class="hints">
+    <span><kbd>◀</kbd><kbd>▶</kbd><kbd>▲</kbd><kbd>▼</kbd> nawigacja</span>
+    <span><kbd>OK</kbd> wybierz</span>
+    <span><kbd>WSTECZ</kbd> powrót</span>
+    <span class="spacer"></span>
+    <span class="tag">Podgląd trybu TV</span>
+  </div>
+
+  <div class="note">1920 × 1080 · Android TV<br />ta sama strona, inny układ</div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const DATA = {"hero":{"t":"Igrzyska śmierci: Wschód słońca w dniu dożynek","p":"https://image.tmdb.org/t/p/original/nDAMQC9FlINYs4GpugREBlY2zwe.jpg","b":"https://image.tmdb.org/t/p/w1280/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":6.9,"y":2026,"s":false,"c":"pg-13","d":"W podzielonym na dystrykty państwie Panem, ze stolicą w Kapitolu, co roku odbywają się krwawe igrzyska, w których rywalizują młodzi reprezentanci każdego z dystryktów. Zwycięzca może być tylko jeden… W tym szczególnym roku, z okazji Drugiego Ćwierćwiecza Poskromienia, na arenę skierowanych zostanie dwukrotnie więcej trybutów. Wśród nich szesnastoletni Haymitch Abernathy z Dwunastego Dystryktu."},"rows":[{"title":"Top 10 w tym tygodniu","items":[{"t":"Maryja. Matka papieża","p":"https://image.tmdb.org/t/p/original/oobYj3aeb4HvHcxn5JmkCHqk3AV.jpg","b":"https://image.tmdb.org/t/p/original/oobYj3aeb4HvHcxn5JmkCHqk3AV.jpg","g":["Dokumentalny","Fantasy","Historyczny"],"r":10,"y":2026,"s":false,"c":"","d":"Pierwszy film, który odsłania mistyczną więź między św. Janem Pawłem II a Matką Bożą."},{"t":"Ugotowani","p":"storage/title-posters/fd10e968-8273-468e-8e6f-7acf730ed064.png","b":"storage/title-backdrops/e0b4dbac-995f-413f-9a43-e274c5292589.png","g":[],"r":10,"y":2025,"s":true,"c":"pg","d":"Czworo nieznajomych pochodzących z tego samego miasta przyrządza kolejno kolację. Wygrywa ten uczestnik, który uzyska najlepsze noty od konkurentów."},{"t":"Farma","p":"https://image.tmdb.org/t/p/original/uBuaM2B6caxGOAdhejeHEr320wN.jpg","b":"https://image.tmdb.org/t/p/w1280/5D87VBISnaNduF1JWbHn5rlurtD.jpg","g":["Reality"],"r":10,"y":2022,"s":true,"c":"","d":"„Farma” to reality show, w którym przyzwyczajeni do wygód i uroków wielkomiejskiego życia uczestnicy, będą musieli przetrwać w warunkach, jakich do tej pory nie znali. Wczesne wstawanie, opieka i obrz..."},{"t":"Zabić Miss","p":"https://image.tmdb.org/t/p/original/93BUvaRQA83akLm1Yown5NsIbzE.jpg","b":"https://image.tmdb.org/t/p/w1280/8OYCsaVYLfrgqJSs9AnSG6dKPDX.jpg","g":["Dokumentalny","Kryminał"],"r":10,"y":2025,"s":true,"c":"ma","d":"Dokument opowiadający historię królowej piękności, obiecującej modelki, mamy i żony, której życie zostało brutalnie przerwane przez jej wielbiciela."},{"t":"Ekstremalne katastrofy","p":"https://image.tmdb.org/t/p/original/tO3U0JEo3O0wuIKKHQHeT7ILKwq.jpg","b":"https://image.tmdb.org/t/p/w1280/vomW7961PogLJewNkmiKKEmEC5L.jpg","g":["Dokumentalny"],"r":10,"y":2023,"s":true,"c":"","d":"Powodzie, pożary, trzęsienia ziemi i huragany - w starciu z potęgą żywiołów człowiek jest bezbronny. W programie nagrania, ukazujące dramatyczne chwile. Dzięki połączeniu materiałów archiwalnych ze św..."},{"t":"Dam ci lekcję","p":"https://image.tmdb.org/t/p/original/bI4tlCGJ5SKhvVYfnf4Kj2vKCcT.jpg","b":"https://image.tmdb.org/t/p/w1280/sGitHICLzIQQBiwE67lZLy6W67u.jpg","g":["Akcja i Przygoda","Dramat","Komedia"],"r":9.7,"y":2026,"s":true,"c":"ma","d":"Podnosząca na duchu historia Biura Ochrony Edukacji – instytucji powołanej ze śmiałą misją udzielania prawdziwych lekcji uczniom, nauczycielom i rodzicom, którzy odważą się przekroczyć granice. Działa..."},{"t":"Batman: Knightfall Part 1: Knightfall","p":"https://image.tmdb.org/t/p/original/360qdtu2hLnqMu8SVHMywn420w1.jpg","b":"https://image.tmdb.org/t/p/w1280/caBIySpwuFi2i7ynvHIlnxJLOdN.jpg","g":["Akcja","Animacja","Przygodowy","Kryminał","Dramat","Sci-Fi"],"r":9.6,"y":2026,"s":false,"c":"r","d":"Gdy tajemniczy kolos znany jedynie jako Bane uwalnia z Azylu Arkham wszystkich arcywrogów Batmana, Mroczny Rycerz zostaje doprowadzony do granic wytrzymałości psychicznej i fizycznej."},{"t":"Awatar Aang: Ostatni władca wiatru","p":"https://image.tmdb.org/t/p/original/jU2EutuBYYAqypugTkU12qI0qis.jpg","b":"https://image.tmdb.org/t/p/w1280/ezbrL1dMymKQZw7mDEWa2ZTzN7d.jpg","g":["Akcja","Animacja","Fantasy","Przygodowy"],"r":9.5,"y":2026,"s":false,"c":"pg","d":"Aang i jego przyjaciele stawiają czoło nowemu zagrożeniu, próbując zabezpieczyć potężną moc zdolną ocalić kulturę władców powietrza przed ostatecznym wyginięciem."},{"t":"Off Campus","p":"https://image.tmdb.org/t/p/original/tcPc5ZMBO4y2BtCJMe3o2nwZb2B.jpg","b":"https://image.tmdb.org/t/p/w1280/cdD0InWMH4e6AxceQs93fQRYsfO.jpg","g":["Dramat"],"r":9.4,"y":2026,"s":true,"c":"ma","d":"Hannah Wells udziela korepetycji kapitanowi drużyny hokejowej, Garrettowi Grahamowi, w zamian za pomoc w zdobyciu uwagi chłopaka, w którym się podkochuje. Ich układ przeradza się jednak w prawdziwą wi..."},{"t":"Zadzwoń do Saula","p":"https://image.tmdb.org/t/p/original/gJGdWuCNGszNJJzGo6tfYxLTW5v.jpg","b":"https://image.tmdb.org/t/p/w1280/rfxryDIv8huejujg4JueDJx8zCz.jpg","g":["Dramat","Kryminał"],"r":9.4,"y":2015,"s":true,"c":"ma","d":"Pechowy prawnik Saul Goodman robi wszystko, by zaistnieć na sądowej scenie w Albuquerque."}],"numbered":true},{"title":"Popularne filmy","items":[{"t":"Odyseja","p":"https://image.tmdb.org/t/p/original/1g2v4Gg8kVe6P1p5Tz5IA69BPBN.jpg","b":"https://image.tmdb.org/t/p/w1280/mIi99BK2mDpLp2lGsa8jCBDFit4.jpg","g":["Akcja","Fantasy","Przygodowy"],"r":7.8,"y":2026,"s":false,"c":"r","d":"Odyseusz, legendarny grecki król Itaki, po wojnie trojańskiej wyrusza w długą i niebezpieczną podróż do domu, opisując swoje spotkania z mitycznymi istotami, takimi jak cyklop Polifem, syreny i czarow..."},{"t":"Igrzyska śmierci: Wschód słońca w dniu dożynek","p":"https://image.tmdb.org/t/p/original/nDAMQC9FlINYs4GpugREBlY2zwe.jpg","b":"https://image.tmdb.org/t/p/w1280/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":6.9,"y":2026,"s":false,"c":"pg-13","d":"W podzielonym na dystrykty państwie Panem, ze stolicą w Kapitolu, co roku odbywają się krwawe igrzyska, w których rywalizują młodzi reprezentanci każdego z dystryktów. Zwycięzca może być tylko jeden…..."},{"t":"Spider-Man: Całkiem nowy dzień","p":"https://image.tmdb.org/t/p/original/sp8BH41oNdYwIKQFswqluNYa3SM.jpg","b":"https://image.tmdb.org/t/p/w1280/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":9,"y":2026,"s":false,"c":"pg-13","d":"Walcząc z przestępczością w Nowym Jorku, który nie zna już jego imienia, w pełni poświęcił się ochronie miasta. Gdy rosnące wymagania zaczynają go przytłaczać, presja wywołuje zaskakującą fizyczną prz..."},{"t":"Inna mamusia","p":"https://image.tmdb.org/t/p/original/lmXeTaFtPrlAReFfG5fRTaSnUmp.jpg","b":"https://image.tmdb.org/t/p/w1280/smZ8BT4Vzw4iCEppTLCnN8jNYtn.jpg","g":["Horror"],"r":6.5,"y":2026,"s":false,"c":"r","d":"Dorastająca pośród małżeńskich konfliktów rodziców ośmioletnia Bela staje twarzą w twarz ze złowrogą istotą wychodzącą z jej szafy."},{"t":"W sercu dziczy","p":"https://image.tmdb.org/t/p/original/eGRIWQswCb5Jz1KHrT4ir1dXxDD.jpg","b":"https://image.tmdb.org/t/p/w1280/yE766yhgg98tKwTKd8CyNvAtmn6.jpg","g":["Przygodowy","Thriller"],"r":8.3,"y":2026,"s":false,"c":"pg-13","d":"Po tragicznej katastrofie lotniczej, oficer sił specjalnych James Belmont i jego pies bojowy Odin znajdują się w samym sercu alaskańskiej dziczy. Razem są zmuszeni do brutalnej walki o przetrwanie w o..."},{"t":"Nie poddamy się","p":"https://image.tmdb.org/t/p/original/eH7BUSUy3cyzlCTZpMU95U5DKq8.jpg","b":"https://image.tmdb.org/t/p/w1280/bjt53Hjqwl9VrtJkDv39GwmE1QN.jpg","g":["Akcja","Kryminał","Thriller"],"r":5.4,"y":2026,"s":false,"c":"r","d":"Gdy bezwzględny gang napada na jego położony na odludziu dom, targany poczuciem winy weteran oraz wnuki, które ledwie zna, muszą połączyć ze sobą siły, aby przetrwać."},{"t":"W te święta mam cię na oku","p":"https://image.tmdb.org/t/p/original/fNp5a5ipYDZrveetzywa9k5Sv2P.jpg","b":"https://image.tmdb.org/t/p/w1280/qHvap0vpfTBIbv7cnR0OyBRqQHG.jpg","g":["Komedia","Romans"],"r":6.8,"y":2026,"s":false,"c":"pg-13","d":"Kiedy bezkompromisowy ochroniarz zostaje przydzielony do ochrony uroczej gwiazdy filmów akcji, szybko zaczyna między nimi iskrzyć, na jaw wychodzą sekrety, a święta stają się o wiele bardziej skomplik..."},{"t":"Apokalipsa Z: Nowy świat","p":"https://image.tmdb.org/t/p/original/ptWQV5lfa91U1ndxW566kYTvKo6.jpg","b":"https://image.tmdb.org/t/p/w1280/o3XwuDUj0n8qnK91p6q8LKfr6rj.jpg","g":["Akcja","Horror","Thriller"],"r":6.1,"y":2026,"s":false,"c":"r","d":"Po wybuchu epidemii wirusa TSJ Wyspy Kanaryjskie stały się ostatnią ostoją Europy. Kiedy do Madrytu wyrusza ekipa w poszukiwaniu zapasów, do zespołu dołącza Roberto, którego intencje budzą wątpliwości..."},{"t":"Siostra Kopciuszka","p":"https://image.tmdb.org/t/p/original/jtfCcWZ3ZyKdgi0u7JVOxEOSSJP.jpg","b":"https://image.tmdb.org/t/p/w1280/g1bEboMx1a8JCg1jXeDCh24RtgW.jpg","g":["Animacja","Familijny","Fantasy","Komedia","Przygodowy"],"r":7.2,"y":2026,"s":false,"c":"pg","d":"W tej uroczo zakręconej komedii akcji „zła” przyrodnia siostra Kopciuszka, Lilith, kradnie różdżkę Dobrej Wróżki i wywraca znaną nam baśń do góry nogami."},{"t":"Hodowla","p":"https://image.tmdb.org/t/p/original/alsb3UC17kxIcytLWvwkmL0STgU.jpg","b":"https://image.tmdb.org/t/p/w1280/l5gJE9xW1FFtub3gUezh1PjBbY5.jpg","g":["Horror","Thriller"],"r":7.2,"y":2026,"s":false,"c":"r","d":"HodowlaRussell to młody naukowiec ze świetnymi pomysłami na ratowanie populacji pszczół i tragicznym stanem konta – nikt nie chce finansować ani jego badań, ani też jego utrzymania. Do czasu. Pewnego..."},{"t":"Resident Evil","p":"https://image.tmdb.org/t/p/original/qkAwiwIrVrJQHwE4BhewiD6DUAh.jpg","b":"https://image.tmdb.org/t/p/w1280/3icyRAqgakNcQn6aDVz9libFmBA.jpg","g":["Horror","Przygodowy","Sci-Fi"],"r":6.6,"y":2026,"s":false,"c":"r","d":"Bryan pracuje jako kurier medyczny, przewożąc organy między szpitalami na potrzeby przeszczepów. Późną zimową nocą otrzymuje zlecenie dostarczenia pojemnika do szpitala Raccoon General Hospital w Racc..."},{"t":"The Mosquito Bowl","p":"https://image.tmdb.org/t/p/original/uxYs0bNTF4XzM8LThJk2x3AJ0Iv.jpg","b":"https://image.tmdb.org/t/p/w1280/nfcXn5yvBejpbljQIBrTlOMQZoC.jpg","g":["Dramat","Wojenny"],"r":8.8,"y":2026,"s":false,"c":"r","d":"Po ataku na Pearl Harbor czterech gwiazdorów futbolu uniwersyteckiego wstępuje do piechoty morskiej i poznaje siłę braterstwa oraz cenę, jaką płaci się za wojnę."}]},{"title":"Popularne seriale w Polsce","items":[{"t":"Czarne lustro","p":"https://image.tmdb.org/t/p/original/uJflWF3nplBEyZYIDumDDaFKh4B.jpg","b":"https://image.tmdb.org/t/p/w1280/dg3OindVAGZBjlT3xYKqIAdukPL.jpg","g":["Dramat","Sci-Fi & Fantasy","Tajemnica"],"r":8.3,"y":2011,"s":true,"c":"ma","d":"Niesamowita antologia pokręconych historii, która ujawnia najgorsze cechy ludzkości, najwspanialsze innowacje i wiele więcej."},{"t":"Kulawe konie","p":"https://image.tmdb.org/t/p/original/aJ3ABGEZNvwwTxV3U6KYdVCGXOp.jpg","b":"https://image.tmdb.org/t/p/w1280/gPQppUnLx9vqPDLz3WwZ2HJsNbt.jpg","g":["Dramat","Komedia","Kryminał","Tajemnica"],"r":8.6,"y":2022,"s":true,"c":"ma","d":"Ten zabawny serial szpiegowski opowiada o dysfunkcyjnej grupie agentów MI5 i ich odrażającym szefie, słynącym ze złej sławy Jacksonie Lambie. Wspólnie próbują bronić Anglii przed wrogimi siłami, porus..."},{"t":"Prawo ulicy","p":"https://image.tmdb.org/t/p/original/4lbclFySvugI51fwsyxBTOm4DqK.jpg","b":"https://image.tmdb.org/t/p/w1280/aQTtua5pG490fMfeKgtYg5B853e.jpg","g":["Dramat","Kryminał"],"r":8.6,"y":2002,"s":true,"c":"ma","d":"Jimmy McNulty i jego zawodowa partnerka Shakima Greggs zrobią wszystko, aby przestępcy odpowiedzieli za swoje zbrodnie. Gdy jeden z miejscowych dilerów narkotykowych zostaje oczyszczony z zarzutów o p..."},{"t":"American Horror Story","p":"https://image.tmdb.org/t/p/original/yCkPLQ10qKIUgRBXmQVVMF1h96d.jpg","b":"https://image.tmdb.org/t/p/w1280/5G4Bnc4Q0YUK1bwLEUYmIsmm2Ib.jpg","g":["Dramat","Sci-Fi & Fantasy","Tajemnica"],"r":7.6,"y":2011,"s":true,"c":"ma","d":"Antologia mrożących krew w żyłach opowiadań, których wspólnym mianownikiem są nawiedzone miejsca."},{"t":"Jak poznałem waszą matkę","p":"https://image.tmdb.org/t/p/original/b34jPzmB0wZy7EjUZoleXOl2RRI.jpg","b":"https://image.tmdb.org/t/p/w1280/3f8aW6vcYRP6mTZdgXm83BiuB9t.jpg","g":["Komedia"],"r":8.1,"y":2005,"s":true,"c":"14","d":"\"How I Met Your Mother\" to telewizyjny serial komediowy, opowiadający o (nie)szczęśliwych próbach \"zdobycia\" odpowiedniej narzeczonej przez Teda, głównego bohatera. Poznajemy go w momencie, kiedy jego..."},{"t":"Rekrut","p":"https://image.tmdb.org/t/p/original/eskE8lcas9eagG1btv1ToGNAMVm.jpg","b":"https://image.tmdb.org/t/p/w1280/6iNWfGVCEfASDdlNb05TP5nG0ll.jpg","g":["Dramat","Komedia","Kryminał"],"r":8.7,"y":2018,"s":true,"c":"14","d":"John Nolan to 40-letni mężczyzna, który podążając za swoim marzeniem przeprowadza się do Los Angeles, gdzie zostaje oficerem policji. Jak policjant poradzi sobie w zupełnie nowym, niebezpiecznym świec..."},{"t":"Strefa gangsterów","p":"https://image.tmdb.org/t/p/original/lhyeSZ1giQuaV0BVbADACdFZbnV.jpg","b":"https://image.tmdb.org/t/p/w1280/h0OC7ouop8YLwbAVfS3UUE2Lw4T.jpg","g":["Dramat","Kryminał"],"r":9.2,"y":2025,"s":true,"c":"ma","d":"Dwie skłócone londyńskie rodziny przestępcze stają do walki na śmierć i życie, która może zakończyć się upadkiem imperiów i zrujnować życie wielu ludziom."},{"t":"Mentalista","p":"https://image.tmdb.org/t/p/original/4D6yvXySjV3XqX8eNmZzL1uZkUm.jpg","b":"https://image.tmdb.org/t/p/w1280/rJFqKcmMSttdNP58l0dVzY2NcTA.jpg","g":["Dramat","Kryminał","Tajemnica"],"r":8.4,"y":2008,"s":true,"c":"14","d":"Tytułowym bohaterem serialu jest Patrick Jane, który pracuje jako niezależny prywatny detektyw  i konsultant w Kalifornijskim Biurze Śledczym. Wcześniej, dzięki niezwykłemu talentowi obserwacji i dedu..."},{"t":"The Bear","p":"https://image.tmdb.org/t/p/original/eKfVzzEazSIjJMrw9ADa2x8ksLz.jpg","b":"https://image.tmdb.org/t/p/w1280/aJtG4txtmiRHwAAqENQHZvBs6kY.jpg","g":["Dramat","Komedia"],"r":9.1,"y":2022,"s":true,"c":"ma","d":"Carmy, młody szef kuchni, powraca do Chicago, aby poprowadzić rodzinny biznes – bar z kanapkami. Próbując odmienić losy baru i siebie samego, pracuje z nieokrzesaną ekipą, która w końcu okazuje się by..."},{"t":"Dr. House","p":"https://image.tmdb.org/t/p/original/txYCbLirXJBxAebZ3SEhgAT91YV.jpg","b":"https://image.tmdb.org/t/p/w1280/r0Q6eeN9L1ORL9QsV0Sg8ZV3vnv.jpg","g":["Dramat","Komedia","Tajemnica"],"r":9.2,"y":2004,"s":true,"c":"14","d":"Doktor Gregory House (Hugh Laurie) ma kiepskie podejście do pacjentów. Najchętniej nie miałby go wcale - nie lubi rozmawiać z pacjentami i unika tego za wszelką cenę. Jest leniwy, brutalnie szczery, n..."},{"t":"Tego lata stałam się piękna","p":"https://image.tmdb.org/t/p/original/3FzY2Ey0LNhBIqo1N8Xt34Fw9vo.jpg","b":"https://image.tmdb.org/t/p/w1280/jCQV3rHNbgHKo3N4G6CARbVEjPV.jpg","g":["Dramat"],"r":8,"y":2022,"s":true,"c":"14","d":"Trójkąt miłosny między jedną dziewczyną a dwoma braćmi. Opowieść o pierwszej miłości, pierwszym złamanym sercu i magii tego jednego idealnego lata."},{"t":"Peaky Blinders","p":"https://image.tmdb.org/t/p/original/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg","b":"https://image.tmdb.org/t/p/w1280/dzq83RHwQcnP6WGJ6YkenIqeaa5.jpg","g":["Dramat","Kryminał"],"r":9.3,"y":2013,"s":true,"c":"ma","d":"Tommy Shelby dowodzi gangiem działającym w Birmingham w 1919 roku. Szef grupy przestępczej zapłaci każdą cenę, aby wspiąć się po szczeblach kariery na sam szczyt."}]},{"title":"Ostatnio dodane filmy","items":[{"t":"Miłość na Gwiazdkę: spełnione życzenie","p":"https://image.tmdb.org/t/p/original/rcVNIggskAKC26W1dd4U4r8duTz.jpg","b":"https://image.tmdb.org/t/p/w1280/ckxSssQZ0EeD9Glsg4VJwe9DKIa.jpg","g":["Familijny","Film TV","Komedia","Romans"],"r":8,"y":2026,"s":false,"c":"","d":"Po nieudanej randce w ciemno Lindsey i Philip przypadkowo wpadają na siebie w Walt Disney World Resort, gdzie jedno świąteczne życzenie daje im szansę na wspólne „i żyli długo i szczęśliwie”."},{"t":"Rozważna i romantyczna","p":"https://image.tmdb.org/t/p/original/gmt2pP075Gz7mIEmU89vvGoTRTW.jpg","b":"https://image.tmdb.org/t/p/w1280/tIcONOFK9D3F89ETK8DBS1hIwVF.jpg","g":["Dramat","Romans"],"r":7.2,"y":2026,"s":false,"c":"pg","d":"Urocza, dowcipna i głęboko poruszająca opowieść o miłości i siostrzeństwie."},{"t":"Młodzi mordercy 2","p":"https://image.tmdb.org/t/p/original/zKOArSiPfKKX0QYqzQKYkVzd85K.jpg","b":"https://image.tmdb.org/t/p/w1280/33ayowCajE7A3bdIcGUCEYDpe0.jpg","g":["Akcja","Dramat","Komedia","Kryminał"],"r":6.7,"y":2023,"s":false,"c":"","d":"Chisato i Mahiro otrzymały zakaz wykonywania zadań, ponieważ naruszyły zasady organizacji. Jako że potrzebują pieniędzy, wznowiły pracę w niepełnym wymiarze godzin i wtedy orientują się, że ściga ich..."},{"t":"Młodzi mordercy","p":"https://image.tmdb.org/t/p/original/o963U5RqlP8JxuWiLVcvFmBCYVr.jpg","b":"https://image.tmdb.org/t/p/w1280/zVkfZ8Wa7u9zKHsKujv95Kjlpez.jpg","g":["Akcja","Dramat","Komedia","Kryminał","Tajemnica"],"r":6.6,"y":2021,"s":false,"c":"","d":"Dwie licealistki pracują jako płatne zabójczynie. Gdy zatrudniająca je organizacja nakazuje im zamieszkanie w jednym pokoju ich relacje się psują."},{"t":"Upadek wieloryba","p":"https://image.tmdb.org/t/p/original/nNLkx2EXGLVh8C6qLGtNMb1ZnK8.jpg","b":"https://image.tmdb.org/t/p/w1280/shW2jHkQLZVv4Fko2rJDqTGU0gx.jpg","g":["Thriller"],"r":6.6,"y":2026,"s":false,"c":"pg-13","d":"Po śmierci ojca Jay Gardiner nurkuje u wybrzeży Kalifornii, próbując odnaleźć jego szczątki. Gdy niespodziewanie zostaje połknięty przez ogromnego kaszalota, jego misja zamienia się w desperacką walkę..."},{"t":"Fatalny romans","p":"https://image.tmdb.org/t/p/original/f4EAJ6PXNbxBb2xrdTrT2SlJlCH.jpg","b":"https://image.tmdb.org/t/p/w1280/lMbUiOZh8wELqY63v3ou54yTvEG.jpg","g":["Thriller"],"r":5.7,"y":2020,"s":false,"c":"","d":"Prawniczka wplątuje się przerażającą zabawę w kotka i myszkę, kiedy spotkanie ze starym przyjacielem daje początek śmiertelnie niebezpiecznej obsesji."},{"t":"Gray Man","p":"https://image.tmdb.org/t/p/original/xsWX7c5Ne4Kjm27naDlTibFgGLH.jpg","b":"https://image.tmdb.org/t/p/w1280/2u1YBNBlSwvBReyvI7i5z5ykQXP.jpg","g":["Akcja","Thriller"],"r":6.9,"y":2022,"s":false,"c":"pg-13","d":"Bohaterem filmu jest Court Gentry (Ryan Gosling), znany także jako Sierra Six, którego z więzienia wyciąga były oficer prowadzący Donald Fitzroy (Billy Bob Thornton). Gentry był świetnie wyszkolonym z..."},{"t":"Rodzinna Klątwa","p":"https://image.tmdb.org/t/p/original/uhyhWRzgCSiVfY0Ighgz9ujP85T.jpg","b":"https://image.tmdb.org/t/p/w1280/fEl0kNcRnhSpJTptb2yuVBYkPja.jpg","g":["Film TV","Horror"],"r":4.7,"y":2026,"s":false,"c":"","d":"Młoda Amerykanka koreańskiego pochodzenia pragnie dowiedzieć się więcej o swoim dziedzictwie. Tym samym budzi uśpioną, śmiertelną klątwę ciążącą na jej rodzinie."},{"t":"Gwiazda Laury","p":"https://image.tmdb.org/t/p/original/e59NZAhlXtDvafN9YpLu9wnu6lY.jpg","b":"https://image.tmdb.org/t/p/w1280/di4AXsV7tLj0EN0s9hby1NzGq9X.jpg","g":["Familijny"],"r":5.9,"y":2021,"s":false,"c":"","d":"Kiedy mała Laura przeprowadza się z rodzicami do nowego miasta, czuje się samotna. Wszystko do czasu, gdy z nieba spada mała gwiazda, z którą dziewczynka się zaprzyjaźnia. Laura musi się jednak nauczy..."},{"t":"Pomiędzy","p":"https://image.tmdb.org/t/p/original/ftrmmOWvHq8ec4C6FOJi2veXSKe.jpg","b":"https://image.tmdb.org/t/p/w1280/7mH9nwyEyiGrODuq1khFEXyk5iY.jpg","g":["Dramat"],"r":6.3,"y":2021,"s":false,"c":"pg-13","d":"Historia rozgrywająca się w Nowym Jorku, w latach 20-tych ubiegłego wieku. Jej bohaterką jest pewna Afroamerykanka, której życie bardzo się zmienia, gdy na jej drodze ponownie staje przyjaciółka z dzi..."},{"t":"Wyspa Róży","p":"https://image.tmdb.org/t/p/original/q4aQYJVbe9UC5eZR3eluEC9rtyQ.jpg","b":"https://image.tmdb.org/t/p/w1280/tAbDYp1b7zK2oOhJKcza63dUtOl.jpg","g":["Komedia","Przygodowy"],"r":7,"y":2020,"s":false,"c":"","d":"Idealistyczny inżynier buduje własną wyspę u wybrzeży Włoch i ogłasza ją narodem, przyciągając uwagę świata. Wartości są sprawdzane, gdy rząd włoski ogłasza go wrogiem, ale aby zmienić świat, trzeba p..."},{"t":"Światło, które nie gaśnie","p":"https://image.tmdb.org/t/p/original/3xqrv2O70Q7sd9riXYmwvQSi6J0.jpg","b":"https://image.tmdb.org/t/p/w1280/djSj9FZGUczs1NtiykpSPmYebTr.jpg","g":["Dramat","Komedia","Muzyczny"],"r":7.3,"y":2025,"s":false,"c":"","d":"27-letni Pauli, były flecista, wraca do małego miasteczka swoich rodziców po próbie samobójczej. Spotyka swoją starą przyjaciółkę z dzieciństwa Iiris, która próbuje namówić Paula, by grał z nią ekstre..."}]},{"title":"Popularne filmy akcji","items":[{"t":"Odyseja","p":"https://image.tmdb.org/t/p/original/1g2v4Gg8kVe6P1p5Tz5IA69BPBN.jpg","b":"https://image.tmdb.org/t/p/w1280/mIi99BK2mDpLp2lGsa8jCBDFit4.jpg","g":["Akcja","Fantasy","Przygodowy"],"r":7.8,"y":2026,"s":false,"c":"r","d":"Odyseusz, legendarny grecki król Itaki, po wojnie trojańskiej wyrusza w długą i niebezpieczną podróż do domu, opisując swoje spotkania z mitycznymi istotami, takimi jak cyklop Polifem, syreny i czarow..."},{"t":"Igrzyska śmierci: Wschód słońca w dniu dożynek","p":"https://image.tmdb.org/t/p/original/nDAMQC9FlINYs4GpugREBlY2zwe.jpg","b":"https://image.tmdb.org/t/p/w1280/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":6.9,"y":2026,"s":false,"c":"pg-13","d":"W podzielonym na dystrykty państwie Panem, ze stolicą w Kapitolu, co roku odbywają się krwawe igrzyska, w których rywalizują młodzi reprezentanci każdego z dystryktów. Zwycięzca może być tylko jeden…..."},{"t":"Spider-Man: Całkiem nowy dzień","p":"https://image.tmdb.org/t/p/original/sp8BH41oNdYwIKQFswqluNYa3SM.jpg","b":"https://image.tmdb.org/t/p/w1280/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":9,"y":2026,"s":false,"c":"pg-13","d":"Walcząc z przestępczością w Nowym Jorku, który nie zna już jego imienia, w pełni poświęcił się ochronie miasta. Gdy rosnące wymagania zaczynają go przytłaczać, presja wywołuje zaskakującą fizyczną prz..."},{"t":"Nie poddamy się","p":"https://image.tmdb.org/t/p/original/eH7BUSUy3cyzlCTZpMU95U5DKq8.jpg","b":"https://image.tmdb.org/t/p/w1280/bjt53Hjqwl9VrtJkDv39GwmE1QN.jpg","g":["Akcja","Kryminał","Thriller"],"r":5.4,"y":2026,"s":false,"c":"r","d":"Gdy bezwzględny gang napada na jego położony na odludziu dom, targany poczuciem winy weteran oraz wnuki, które ledwie zna, muszą połączyć ze sobą siły, aby przetrwać."},{"t":"Apokalipsa Z: Nowy świat","p":"https://image.tmdb.org/t/p/original/ptWQV5lfa91U1ndxW566kYTvKo6.jpg","b":"https://image.tmdb.org/t/p/w1280/o3XwuDUj0n8qnK91p6q8LKfr6rj.jpg","g":["Akcja","Horror","Thriller"],"r":6.1,"y":2026,"s":false,"c":"r","d":"Po wybuchu epidemii wirusa TSJ Wyspy Kanaryjskie stały się ostatnią ostoją Europy. Kiedy do Madrytu wyrusza ekipa w poszukiwaniu zapasów, do zespołu dołącza Roberto, którego intencje budzą wątpliwości..."},{"t":"Biała otchłań","p":"https://image.tmdb.org/t/p/original/1sZSRb0t4zXLv0NZdkghcpShYgf.jpg","b":"https://image.tmdb.org/t/p/w1280/bKdoPItpm9XIB342Sc8a5UmJGqo.jpg","g":["Akcja","Horror","Thriller"],"r":3.8,"y":2025,"s":false,"c":"","d":"Kiedy miliony dolarów w gotówce przemycanej przez kartel znikają u wybrzeży Florydy, poszukiwania stają się brutalne, ponieważ okrutne rekiny otaczają każdego, kto odważy się porwać skrytkę."},{"t":"Ostatnia misja","p":"https://image.tmdb.org/t/p/original/jlP8XDjZN89GrpM3je5Uf8Grqx8.jpg","b":"https://image.tmdb.org/t/p/w1280/dJTWIecL2vxsCRl5G0lRhPsfrhc.jpg","g":["Akcja","Thriller"],"r":5.8,"y":2026,"s":false,"c":"r","d":"Tucker (Zachary Levi), były funkcjonariusz sił paramilitarnych CIA, staje na czele grupy skompromitowanych agentów tej agencji, by odzyskać miliony dolarów utracone podczas przejęcia ambasady USA w Te..."},{"t":"Avengers: Koniec gry","p":"https://image.tmdb.org/t/p/original/7It0CFUs7MxZKzFFHQzyXeNs0C5.jpg","b":"https://image.tmdb.org/t/p/w1280/7RyHsO4yDXtBv1zUU3mTpHeQ0d5.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":7.6,"y":2019,"s":false,"c":"pg-13","d":"Po dramatycznych wydarzeniach z filmu \"Avengers: Wojna bez granic\" Iron Man samotnie dryfuje po kosmosie, połowa superbohaterów przestała istnieć, a Kapitan Ameryka próbuje pogodzić się z porażką. Świ..."},{"t":"Gwiazdozbiór Psa","p":"https://image.tmdb.org/t/p/original/kywmjGFWDlOsmQEyPq63fJFcBXy.jpg","b":"https://image.tmdb.org/t/p/w1280/3k7GzxOdLZkN3eZsuhLi2eRzkXO.jpg","g":["Dramat","Przygodowy","Thriller","Akcja","Familijny","Sci-Fi"],"r":7.1,"y":2026,"s":false,"c":"r","d":"Akcja rozgrywa się w Kolorado po pandemii grypy, która zabiła większość ludzkości, gdzie obserwujemy poczynania garstki ocalałych. Cywilny pilot o imieniu Hig mieszka w hangarze lotniczym ze swoim pse..."},{"t":"The Mongoose","p":"https://image.tmdb.org/t/p/original/eSS5mvSG84UUuvtbHel5Yu3Wik4.jpg","b":"https://image.tmdb.org/t/p/w1280/uAe2LEuZ2xg312FY7D8Ei4bl0aG.jpg","g":["Akcja","Thriller"],"r":7.3,"y":2026,"s":false,"c":"r","d":"Były komandos trafia w sam środek śmiertelnej gry w kotka i myszkę, gdy niebezpieczna misja ujawnia mroczny spisek. Ścigany przez bezwzględnych najemników, musi polegać na swoich zabójczych instynktac..."},{"t":"Street Fighter. Uliczny wojownik","p":"https://image.tmdb.org/t/p/original/oMnncMmgzAhIAJ8I1gv0dugguQv.jpg","b":"https://image.tmdb.org/t/p/w1280/zDE9hd1SG9695YncbZGjSf7Z9Jk.jpg","g":["Akcja","Fantasy","Komedia"],"r":7.9,"y":2026,"s":false,"c":"pg-13","d":"Akcja filmu rozgrywa się w 1993 roku. Skłóceni wojownicy Ryu i Ken Masters ponownie stają do walki, gdy tajemnicza Chun-Li rekrutuje ich do kolejnego turnieju World Warrior Tournament: brutalnej walki..."},{"t":"The Beast","p":"https://image.tmdb.org/t/p/original/ocg5JfJP19fodcv5uQUApkmZMdI.jpg","b":"https://image.tmdb.org/t/p/w1280/r5RYEmZzm1Z6imS7XfiKPnMlyc7.jpg","g":["Akcja","Thriller"],"r":5.2,"y":2026,"s":false,"c":"r","d":"Prezydent USA staje się celem niebezpiecznego zamachu. Jego jedynym schronieniem jest potężnie opancerzona limuzyna zwana „The Beast”. Wraz z agentem Secret Service musi stawić czoła bezwzględnym napa..."}]},{"title":"Ostatnio dodane filmy akcji","items":[{"t":"Młodzi mordercy 2","p":"https://image.tmdb.org/t/p/original/zKOArSiPfKKX0QYqzQKYkVzd85K.jpg","b":"https://image.tmdb.org/t/p/w1280/33ayowCajE7A3bdIcGUCEYDpe0.jpg","g":["Akcja","Dramat","Komedia","Kryminał"],"r":6.7,"y":2023,"s":false,"c":"","d":"Chisato i Mahiro otrzymały zakaz wykonywania zadań, ponieważ naruszyły zasady organizacji. Jako że potrzebują pieniędzy, wznowiły pracę w niepełnym wymiarze godzin i wtedy orientują się, że ściga ich..."},{"t":"Młodzi mordercy","p":"https://image.tmdb.org/t/p/original/o963U5RqlP8JxuWiLVcvFmBCYVr.jpg","b":"https://image.tmdb.org/t/p/w1280/zVkfZ8Wa7u9zKHsKujv95Kjlpez.jpg","g":["Akcja","Dramat","Komedia","Kryminał","Tajemnica"],"r":6.6,"y":2021,"s":false,"c":"","d":"Dwie licealistki pracują jako płatne zabójczynie. Gdy zatrudniająca je organizacja nakazuje im zamieszkanie w jednym pokoju ich relacje się psują."},{"t":"Gray Man","p":"https://image.tmdb.org/t/p/original/xsWX7c5Ne4Kjm27naDlTibFgGLH.jpg","b":"https://image.tmdb.org/t/p/w1280/2u1YBNBlSwvBReyvI7i5z5ykQXP.jpg","g":["Akcja","Thriller"],"r":6.9,"y":2022,"s":false,"c":"pg-13","d":"Bohaterem filmu jest Court Gentry (Ryan Gosling), znany także jako Sierra Six, którego z więzienia wyciąga były oficer prowadzący Donald Fitzroy (Billy Bob Thornton). Gentry był świetnie wyszkolonym z..."},{"t":"Armia złodziei","p":"https://image.tmdb.org/t/p/original/jMZIJ5PXTt1bbJ0AZ8sdsVwOq3n.jpg","b":"https://image.tmdb.org/t/p/w1280/bo4evsmoKb16AD1OhHgVOlgJtBw.jpg","g":["Akcja","Komedia","Kryminał"],"r":6.8,"y":2021,"s":false,"c":"r","d":"W prequelu Armii umarłych Zacka Snydera, Dieter, kasjer z małego miasteczka, zostaje wciągnięty w przygodę życia, gdy tajemnicza kobieta rekrutuje go do grupy najbardziej poszukiwanych przez Interpol..."},{"t":"Pszczelarz","p":"https://image.tmdb.org/t/p/original/zUijwnrcMD8ml643ueggHiIjCz8.jpg","b":"https://image.tmdb.org/t/p/w1280/f0ACHVpV707zqu4etZrXnWNdSgL.jpg","g":["Akcja","Kryminał","Thriller"],"r":7.3,"y":2024,"s":false,"c":"r","d":"Brutalna kampania zemsty jednego człowieka staje się ogólnokrajową stawką po tym, jak okazuje się, że jest byłym agentem potężnej i tajnej organizacji znanej jako \"Pszczelarze\"."},{"t":"Sweet Girl","p":"https://image.tmdb.org/t/p/original/cP7odDzzFBD9ycxj2laTeFWGLjD.jpg","b":"https://image.tmdb.org/t/p/w1280/nprqOIEfiMMQx16lgKeLf3rmPrR.jpg","g":["Akcja","Dramat","Thriller"],"r":6.6,"y":2021,"s":false,"c":"r","d":"Zrozpaczony mąż przysięga wymierzyć sprawiedliwość ludziom odpowiedzialnym za śmierć jego żony. Musi przy tym chronić córkę – jedyną bliską osobę, która mu pozostała."},{"t":"Intruz","p":"https://image.tmdb.org/t/p/original/ieWkegRSUYKKdVDRrusuukJJ5qZ.jpg","b":"https://image.tmdb.org/t/p/w1280/1bDa2d9VqqBQlk42Gduu37Rz1ob.jpg","g":["Akcja","Przygodowy","Sci-Fi"],"r":6.3,"y":2013,"s":false,"c":"pg-13","d":"Światem przyszłości rządzą przedstawiciele obcej, bezcielesnej rasy, zwani Duszami. Kosmici atakują ludzi i przejmują kontrolę nad ich ciałami i umysłami. Nieliczni rebelianci ukrywają się w jaskiniac..."},{"t":"7 Dogs","p":"https://image.tmdb.org/t/p/original/sqtFKaktHBb52pR3jygsjDAPJ1o.jpg","b":"https://image.tmdb.org/t/p/w1280/7cHPvy3aF1mDMX1zqmZRt8YE7Vr.jpg","g":["Akcja","Komedia"],"r":5.8,"y":2026,"s":false,"c":"r","d":"Agent Interpolu Khalid Al-Azzazi łączy siły z Ghali Abu Dawoodem z organizacji przestępczej 7 Dogs, aby walczyć z handlem narkotykami."},{"t":"Agent specjalny: Misja Afryka","p":"https://image.tmdb.org/t/p/original/th9qupmoPZk5FT6yLemsB6tqHap.jpg","b":"https://image.tmdb.org/t/p/w1280/cZTVFoWr8teRlVLHSueMycnAJuQ.jpg","g":["Akcja","Komedia","Przygodowy"],"r":5.7,"y":2021,"s":false,"c":"","d":"Parodia kina szpiegowskiego. Agent o kryptonimie OSS 117 zostaje wysłany do Afryki. Ma wesprzeć prezydenta Bambę, nękanego przez rebeliantów. Okazuje się, że rebeliantami dowodzi żona prezydenta."},{"t":"'Ohana: Najcenniejszy skarb","p":"https://image.tmdb.org/t/p/original/5rAWBUp2fUuI5vlOPogrBiuBJbO.jpg","b":"https://image.tmdb.org/t/p/w1280/yImmxRokQ48PD49ughXdpKTAsAU.jpg","g":["Akcja","Familijny","Komedia","Przygodowy"],"r":6.2,"y":2021,"s":false,"c":"pg","d":"Wakacje rodzeństwa z Brooklynu na wyspie Oahu przybierają niespodziewany obrót za sprawą dziennika z informacją o dawno zaginionym skarbie. Tak rozpoczyna się wspaniała przygoda z nowymi przyjaciółmi..."},{"t":"6 Underground","p":"https://image.tmdb.org/t/p/original/lnWkyG3LLgbbrIEeyl5mK5VRFe4.jpg","b":"https://image.tmdb.org/t/p/w1280/eFw5YSorHidsajLTayo1noueIxI.jpg","g":["Akcja","Thriller"],"r":6.3,"y":2019,"s":false,"c":"r","d":"Co jest najlepszego w byciu martwym? Nie to, że nie musisz się już liczyć ze swoją byłą ani szefem, ani martwić o swoje wcześniejsze zatargi z prawem. Najlepsze w byciu martwym jest to, że jesteś... w..."},{"t":"Eliminacja","p":"https://image.tmdb.org/t/p/original/eAs7G3yFaULpfwfVdGvPo5HmFJS.jpg","b":"https://image.tmdb.org/t/p/w1280/pmPXXniQlb4EdYY0gVZO90rf54F.jpg","g":["Akcja","Horror","Thriller"],"r":6.8,"y":2026,"s":false,"c":"r","d":"Zbuntowany oddział genetycznie zmodyfikowanych superżołnierzy ucieka z bazy wojskowej. Kiedy zbliżają się na pustynne osiedle przyczep kempingowych, przyjdzie im się zmierzyć z bezwzględną matką, któr..."}]}]};
+
+const rowsEl = document.getElementById('rows');
+const toast = document.getElementById('toast');
+let toastTimer = 0;
+
+function showToast(text) {
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+}
+
+function cardHtml(item, index, numbered) {
+  return `<div class="card f" tabindex="-1" data-kind="card" data-label="${item.t}">
+    ${numbered ? '<span class="rank">' + (index + 1) + '</span>' : ''}
+    <img loading="lazy" src="${item.p || ''}" alt="" />
+    <div class="cap"><b>${item.t}</b>${item.y || ''}${item.r ? ' · ' + item.r.toFixed(1) : ''}</div>
+  </div>`;
+}
+
+for (const row of DATA.rows) {
+  const section = document.createElement('section');
+  section.className = 'row';
+  const heading = document.createElement('h2');
+  heading.innerHTML = `${row.title}<em>${row.items.length} tytułów</em>`;
+  const track = document.createElement('div');
+  track.className = 'track';
+  track.innerHTML = row.items.map((item, index) => cardHtml(item, index, !!row.numbered)).join('');
+  section.appendChild(heading);
+  section.appendChild(track);
+  rowsEl.appendChild(section);
+}
+
+const focusables = () => [...document.querySelectorAll('.f')];
+let current = document.querySelector('.card');
+
+function setFocus(element) {
+  if (!element) return;
+  focusables().forEach((node) => node.classList.remove('focused'));
+  element.classList.add('focused');
+  current = element;
+  const track = element.closest('.track');
+  if (track) {
+    const box = element.getBoundingClientRect();
+    const trackBox = track.getBoundingClientRect();
+    const shift = parseInt(track.dataset.shift || '0', 10);
+    if (box.left < trackBox.left + 8) {
+      track.dataset.shift = String(shift + Math.round(box.width * 1.1));
+    } else if (box.right > trackBox.right - 8) {
+      track.dataset.shift = String(Math.max(0, shift - Math.round(box.width * 1.1)));
+    }
+    track.style.transform = `translateX(${track.dataset.shift || 0}px)`;
+  }
+  element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+setTimeout(() => setFocus(current), 60);
+
+function centerOf(element) {
+  const rect = element.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, rect };
+}
+
+function move(direction) {
+  if (!current) return;
+  const from = centerOf(current);
+  const candidates = focusables().filter((node) => node !== current);
+  let best = null;
+  let bestScore = Infinity;
+  for (const node of candidates) {
+    const to = centerOf(node);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    let primary = 0;
+    let secondary = 0;
+    if (direction === 'left') { if (dx > -4) continue; primary = -dx; secondary = Math.abs(dy); }
+    if (direction === 'right') { if (dx < 4) continue; primary = dx; secondary = Math.abs(dy); }
+    if (direction === 'up') { if (dy > -4) continue; primary = -dy; secondary = Math.abs(dx); }
+    if (direction === 'down') { if (dy < 4) continue; primary = dy; secondary = Math.abs(dx); }
+    // nachodzenie na osie jest ważniejsze niż odległość po skosie
+    const score = primary + secondary * 2.2;
+    if (score < bestScore) { bestScore = score; best = node; }
+  }
+  if (best) setFocus(best);
+}
+
+function activate(element) {
+  const kind = element.dataset.kind;
+  const label = element.dataset.label || '';
+  if (kind === 'nav') showToast('Sekcja: ' + label);
+  else if (kind === 'action') showToast(label.startsWith('Odtwórz') ? 'Odtwarzanie: ' + label.replace('Odtwórz ', '') : label);
+  else showToast('Otwieram: ' + label);
+}
+
+document.addEventListener('keydown', (event) => {
+  const key = event.key;
+  if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+    event.preventDefault();
+    move(key.replace('Arrow', '').toLowerCase());
+  } else if (key === 'Enter' || key === ' ') {
+    event.preventDefault();
+    if (current) activate(current);
+  } else if (key === 'Escape' || key === 'Backspace') {
+    event.preventDefault();
+    const home = document.querySelector('.card');
+    if (home) setFocus(home);
+    showToast('Powrót');
+  }
+});
+
+document.addEventListener('mousemove', (event) => {
+  const target = event.target.closest('.f');
+  if (target && target !== current) setFocus(target);
+});
+
+document.addEventListener('click', (event) => {
+  const target = event.target.closest('.f');
+  if (target) { setFocus(target); activate(target); }
+});
+</script>
+</body>
+</html>
