@@ -12,12 +12,17 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 /**
  * Cienki wrapper na stronę PureVideo.
@@ -36,6 +41,11 @@ public class MainActivity extends Activity {
     private FrameLayout rootLayout;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
+
+    // diagnostyka: ostatnie komunikaty konsoli JS + informacja o WebView
+    private final StringBuilder consoleLog = new StringBuilder();
+    private boolean diagnosticsShown = false;
+    private String currentUrl;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,6 +117,14 @@ public class MainActivity extends Activity {
                 openExternally(uri);
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                currentUrl = url;
+                // Dajemy stronie kilka sekund; jeśli React nie zamontował nic,
+                // pokazujemy natywną diagnostykę (działa nawet przy błędzie JS).
+                view.postDelayed(() -> checkRendered(url), 5000);
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -140,6 +158,16 @@ public class MainActivity extends Activity {
             public View getVideoLoadingProgressView() {
                 return null;
             }
+
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                if (message == null) return false;
+                if (consoleLog.length() > 4000) consoleLog.setLength(0);
+                consoleLog.append('[').append(message.messageLevel()).append("] ")
+                        .append(message.message()).append('\n');
+                return true;
+            }
+        });
         });
     }
 
@@ -150,6 +178,87 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
             // brak przeglądarki — zostajemy w aplikacji
         }
+    }
+
+    private void checkRendered(String url) {
+        if (webView == null || diagnosticsShown) return;
+        webView.evaluateJavascript(
+                "(function(){var r=document.getElementById('root');" +
+                        "return r?String(r.children.length):'-1';})()",
+                value -> {
+                    String cleaned = value == null ? "-1" : value.replace("\"", "").trim();
+                    if (!"0".equals(cleaned) && !"-1".equals(cleaned)) return;
+                    if (currentUrl == null) currentUrl = url;
+                    showNativeDiagnostics("root children = " + cleaned);
+                });
+    }
+
+    private void showNativeDiagnostics(String reason) {
+        if (diagnosticsShown || rootLayout == null) return;
+        diagnosticsShown = true;
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.parseColor("#0C0C0E"));
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        panel.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText("Diagnostyka PureVideo");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(18f);
+        panel.addView(title);
+
+        TextView info = new TextView(this);
+        String ua;
+        try {
+            ua = WebSettings.getDefaultUserAgent(this);
+        } catch (Exception error) {
+            ua = "?";
+        }
+        info.setText("Android SDK: " + Build.VERSION.SDK_INT + "\n"
+                + "TV: " + isTelevision() + "\n"
+                + "powód: " + reason + "\n"
+                + "URL: " + (currentUrl == null ? startUrl() : currentUrl) + "\n\n"
+                + "WebView UA:\n" + ua + "\n\n"
+                + "konsola JS:\n" + (consoleLog.length() == 0 ? "(pusta)" : consoleLog.toString()));
+        info.setTextColor(Color.parseColor("#DDDDDD"));
+        info.setTextSize(11f);
+        info.setPadding(0, pad / 2, 0, pad / 2);
+        panel.addView(info);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button reload = new Button(this);
+        reload.setText("Odśwież");
+        reload.setOnClickListener(v -> reloadPage(false));
+        actions.addView(reload);
+
+        Button legacy = new Button(this);
+        legacy.setText("Tryb zgodności");
+        legacy.setOnClickListener(v -> reloadPage(true));
+        actions.addView(legacy);
+
+        panel.addView(actions);
+        scroll.addView(panel);
+        rootLayout.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void reloadPage(boolean forceLegacy) {
+        diagnosticsShown = false;
+        consoleLog.setLength(0);
+        rootLayout.removeAllViews();
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        webView.setVisibility(View.VISIBLE);
+        String url = startUrl();
+        if (forceLegacy) {
+            url = url + (url.contains("?") ? "&" : "?") + "legacy=1";
+        }
+        webView.loadUrl(url);
     }
 
     private void hideSystemBars() {

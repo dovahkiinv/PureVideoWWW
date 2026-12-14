@@ -249,8 +249,17 @@ Rozwiązanie: **dwa warianty** ładowane przez inline loader w `index.html` (ES5
 
 | Warunek | Ładowane pliki |
 | --- | --- |
-| przeglądarka rozumie `?.` i `??` | `pwa.js`, `profiles.js`, `sync.js`, `assets/index-uRAdpUCe.js` (moduły) |
-| starszy WebView | `assets/legacy-app.js` + `assets/index-legacy.js` (klasyczne skrypty, ES2015) |
+| przeglądarka przechodzi test składni (`.?.`, `??`, `??=`, `||=`, `&&=`, klasy, opcjonalny `catch`, `Promise.allSettled`, `replaceAll`) | `assets/polyfills.js` → `pwa.js`, `profiles.js`, `sync.js`, `assets/index-uRAdpUCe.js` (moduły) |
+| starszy WebView | `assets/polyfills.js` → `assets/legacy-app.js` → `assets/index-legacy.js` (klasyczne skrypty, ES2015) |
+
+`assets/polyfills.js` (ES5) uzupełnia brakujące API: `String.prototype.replaceAll/at`,
+`Array.prototype.at/findLast/findLastIndex`, `Object.fromEntries/hasOwn`,
+`Promise.allSettled/any`, `queueMicrotask`, `globalThis`, `structuredClone`, `AbortController`.
+
+Detekcja sprawdza **każdą** używaną konstrukcję, bo Chrome 80–84 zna `?.` i `??`,
+ale nie `??=`/`||=`/`&&=` — sam test optional chainingu dawał fałszywe „nowoczesna”
+i kończył się czarnym ekranem. Dodatkowo: jeśli `#root` jest pusty po 6 s,
+strona **automatycznie** przechodzi na `?legacy=1` (jednorazowo, flaga w `sessionStorage`).
 
 Przełączanie ręczne: `?legacy=1` (wymuś zgodność) i `?legacy=0` (wymuś nowoczesny).
 Po 7 sekundach bez zawartości `#root` (albo pod `?diag=1`) pokazuje się **panel

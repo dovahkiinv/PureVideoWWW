@@ -39,6 +39,8 @@
 
     var errors = [];
     var started = Date.now();
+    var triedLegacy = false;
+    try { triedLegacy = sessionStorage.getItem('pv_legacy_tried') === '1'; } catch (e) {}
 
     window.addEventListener('error', function (event) {
       var file = event && event.filename ? String(event.filename).split('/').pop() : '';
@@ -49,15 +51,34 @@
       errors.push('promise: ' + ((reason && reason.message) || reason || 'nieznany'));
     });
 
-    var modern = true;
-    try {
-      new Function('var o={a:1};return (o?.a ?? 2) === 1;');
-    } catch (error) {
-      modern = false;
+    /*
+     * Sprawdzamy KAŻDĄ składnię używaną przez bundle — nie tylko `?.`.
+     * Chrome 80-84 zna `?.` i `??`, ale nie `||=`/`&&=`/`??=`,
+     * dlatego sam test na optional chaining dawał fałszywe „nowoczesna”.
+     */
+    function supportsModern() {
+      var syntax = [
+        'var o={a:1};return o?.a;',
+        'var o={a:1};return o.b ?? 2;',
+        'var o={};o.x ??= 1;return o.x;',
+        'var o={};o.y ||= 2;return o.y;',
+        'var o={};o.z &&= 3;return o.z;',
+        'class A { constructor() { this.value = 1; } }',
+        'try { throw 1; } catch { }'
+      ];
+      for (var i = 0; i < syntax.length; i += 1) {
+        try { new Function(syntax[i]); } catch (error) { return false; }
+      }
+      if (typeof Promise === 'undefined' || !Promise.allSettled) return false;
+      if (!String.prototype.replaceAll) return false;
+      if (typeof queueMicrotask !== 'function' && typeof window.queueMicrotask !== 'function') return false;
+      return true;
     }
-    window.__PV_LEGACY__ = !modern;
+
+    var modern = supportsModern();
 
     var FILES = {
+      polyfills: './assets/polyfills.js?v=bb3bd29af6',
       pwa: './pwa.js?v=4b8f77c1e2',
       profiles: './profiles.js?v=fadaf8dd0c',
       sync: './sync.js?v=1a53af5840',
@@ -87,11 +108,10 @@
 
     function panel(reason) {
       if (document.getElementById('pv-diag')) return;
-      var ua = navigator.userAgent || '';
       var box = document.createElement('div');
       box.id = 'pv-diag';
       box.setAttribute('style',
-        'position:fixed;left:0;right:0;bottom:0;z-index:99999;max-height:60vh;overflow:auto;' +
+        'position:fixed;left:0;right:0;bottom:0;z-index:99999;max-height:62vh;overflow:auto;' +
         'background:rgba(12,12,14,.97);color:#e8e8e8;border-top:2px solid #e50914;' +
         'font:12px/1.5 monospace;padding:14px 16px;white-space:pre-wrap;');
 
@@ -103,9 +123,9 @@
       var info = document.createElement('div');
       info.textContent =
         'tryb: ' + (modern ? 'nowoczesny (ES2020)' : 'zgodności (ES2015)') + '\n' +
-        'start: ' + new Date(started).toLocaleTimeString() + '\n' +
         'root: ' + document.getElementById('root').children.length + ' elementów\n' +
-        'UA: ' + ua;
+        'skrypty: ' + (window.__PV_LOADED__ || []).join(', ') + '\n' +
+        'UA: ' + (navigator.userAgent || '');
       box.appendChild(info);
 
       if (errors.length) {
@@ -116,15 +136,18 @@
       }
 
       var actions = document.createElement('div');
-      actions.setAttribute('style', 'margin-top:12px;display:flex;gap:8px;');
+      actions.setAttribute('style', 'margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;');
       var reload = document.createElement('button');
       reload.textContent = 'Odśwież';
-      reload.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:0;background:#e50914;color:#fff;font:700 12px sans-serif;');
+      reload.setAttribute('style', 'padding:10px 16px;border-radius:8px;border:0;background:#e50914;color:#fff;font:700 12px sans-serif;');
       reload.onclick = function () { location.reload(); };
       var legacy = document.createElement('button');
-      legacy.textContent = modern ? 'Wymuś tryb zgodności' : 'Tryb nowoczesny';
-      legacy.setAttribute('style', 'padding:8px 14px;border-radius:8px;border:1px solid #555;background:#1c1c20;color:#fff;font:700 12px sans-serif;');
-      legacy.onclick = function () { location.search = modern ? '?legacy=1' : '?legacy=0'; };
+      legacy.textContent = modern ? 'Wymuś tryb zgodności' : 'Wymuś tryb nowoczesny';
+      legacy.setAttribute('style', 'padding:10px 16px;border-radius:8px;border:1px solid #555;background:#1c1c20;color:#fff;font:700 12px sans-serif;');
+      legacy.onclick = function () {
+        try { sessionStorage.removeItem('pv_legacy_tried'); } catch (e) {}
+        location.search = modern ? '?legacy=1' : '?legacy=0';
+      };
       actions.appendChild(reload);
       actions.appendChild(legacy);
       box.appendChild(actions);
@@ -132,35 +155,56 @@
       document.body.appendChild(box);
     }
 
-    // ?legacy=1 wymusza wariant zgodności, ?legacy=0 — nowoczesny (przydatne na TV)
-    var forced = /[?&]legacy=1/.test(location.search);
-    var forcedModern = /[?&]legacy=0/.test(location.search);
+    window.__PV_DIAG__ = panel;
+    window.__PV_LOADED__ = [];
+
+    var forced = /[?&]legacy=1/.test(location.search) || /[?&]legacy=1/.test(location.href || '');
+    var forcedModern = /[?&]legacy=0/.test(location.search) || /[?&]legacy=0/.test(location.href || '');
     if (forced) modern = false;
     if (forcedModern) modern = true;
     window.__PV_LEGACY__ = !modern;
 
+    function rootEmpty() {
+      var root = document.getElementById('root');
+      return !root || root.children.length === 0;
+    }
+
+    function goLegacyOnce(reason) {
+      if (triedLegacy) return false;
+      try { sessionStorage.setItem('pv_legacy_tried', '1'); } catch (e) {}
+      errors.push('automatyczne przejście na tryb zgodności: ' + reason);
+      location.replace(location.pathname + '?legacy=1');
+      return true;
+    }
+
     function afterLoad() {
       setTimeout(function () {
-        var root = document.getElementById('root');
-        if (!root || root.children.length === 0) panel('strona nie wystartowała');
-      }, 7000);
+        if (!rootEmpty()) return;
+        // aplikacja nie wstała — najpierw spróbuj wariantu zgodności
+        if (modern && !triedLegacy && goLegacyOnce('strona nie wystartowała')) return;
+        panel('strona nie wystartowała');
+      }, 6000);
     }
 
     function start() {
+      var chain;
       if (modern) {
-        load([
+        chain = [
+          { src: FILES.polyfills },
           { src: FILES.pwa, module: true },
           { src: FILES.profiles, module: true },
           { src: FILES.sync, module: true },
           { src: FILES.bundle, module: true }
-        ], afterLoad);
+        ];
       } else {
-        load([
+        chain = [
+          { src: FILES.polyfills },
           { src: FILES.legacyApp },
           { src: FILES.legacyBundle }
-        ], afterLoad);
+        ];
       }
-      if (/[?&]diag=1/.test(location.search)) setTimeout(function () { panel('tryb diagnostyczny'); }, 1200);
+      load(chain, afterLoad);
+      if (/[?&]diag=1/.test(location.search)) setTimeout(function () { panel('tryb diagnostyczny'); }, 1500);
     }
 
     start();
